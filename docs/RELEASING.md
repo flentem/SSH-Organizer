@@ -4,7 +4,9 @@ Releases are made by a maintainer. Nothing is published automatically.
 
 ## 1. Prepare
 
-1. Make sure `main` is green in CI: unit tests on Linux, Windows and macOS, plus the browser tests.
+1. Make sure `dev` is green in CI: unit tests on Linux, Windows and macOS, plus the browser tests.
+   - Then merge `dev` into `main`: `git switch main && git merge dev`.
+   - Steps 2–4 below happen on `main`. Merge `main` back into `dev` afterwards.
 2. Update the version: `npm version <patch|minor> --no-git-tag-version`.
    - Stay below 1.0.0 until every storage provider has been tested against the real service and the manual checks below pass.
    - For the first release, skip this step: `package.json` is already at 0.1.0.

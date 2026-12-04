@@ -64,7 +64,7 @@ Settings Webview ─┘     (app.js)                      └─ sync/controller
 
 Existing installations depend on the following identifiers. **Do not change them** without a migration.
 
-- **Extension ID** `local-private.ssh-organizer` (`publisher` + `name` in `package.json`).
+- **Extension ID** `FlentemBV.ssh-organizer` (`publisher` + `name` in `package.json`).
   - `globalState`, SecretStorage and the Settings Sync key are stored per extension ID.
   - A new ID would therefore install as a separate extension, without the user's data, credentials or upgrade path.
   - Its predecessor, Private SSH Organizer 0.4.4, used `local-private.private-ssh-organizer`. Its users migrate through sync or export/import (see the 0.1.0 entry in CHANGELOG.md).

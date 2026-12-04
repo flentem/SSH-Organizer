@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 
-Please report vulnerabilities **privately** through GitHub's [private vulnerability reporting](https://github.com/flentem/SSH-Organizer/security/advisories/new) ("Report a vulnerability" on the repository's Security tab). Do not open a public issue for security problems.
+Please report vulnerabilities **privately**: open the repository's [Security tab](https://github.com/flentem/SSH-Organizer/security) and click **Report a vulnerability**. Do not open a public issue for security problems.
 
 Please include:
 - the affected version;

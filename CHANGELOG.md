@@ -19,7 +19,7 @@ First public release.
 
 SSH Organizer is the public continuation of Private SSH Organizer 0.4.4, which was distributed privately with the extension ID `local-private.private-ssh-organizer`.
 
-**Moving your data.** The extension ID is now `local-private.ssh-organizer`, so VS Code installs SSH Organizer as a separate extension. Move your data in one of two ways:
+**Moving your data.** The extension ID is now `FlentemBV.ssh-organizer`, so VS Code installs SSH Organizer as a separate extension. Move your data in one of two ways:
 - Point synchronization at the same storage with the same master key, then download the snapshot. Existing snapshots stay readable. This does not work with VS Code Settings Sync, whose data belongs to the old extension ID.
 - Run **Export Configuration** in the old extension, then **Import Configuration** in the new one.
 

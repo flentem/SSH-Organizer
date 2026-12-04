@@ -85,6 +85,7 @@ scripts/               build-vsix.sh: build an installable package
 
 ## Pull requests
 
+- **Branches:** development happens on `dev`. Branch off `dev`, and open pull requests against `dev`. `main` only receives tested changes merged from `dev` for a release.
 - Keep pull requests focused, and describe what changed and how you tested it.
 - `npm test` must pass. CI also runs on Windows and macOS, and runs the browser tests.
 - Add an entry under **Unreleased** in [CHANGELOG.md](CHANGELOG.md) for user-visible changes.
