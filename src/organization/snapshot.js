@@ -1,0 +1,149 @@
+'use strict';
+// The configuration snapshot is the unit that is synchronized, exported and imported:
+//
+//   {
+//     groups:  [{ id, name, parent?, color?, automatic? }],
+//     hosts:   { [alias]: { group?, color?, favorite?, label?, folders?, folderColors? } },
+//     targets: { [alias]: { hostname, user?, port? } }
+//   }
+//
+// Snapshots coming from storage or files are untrusted. `validateSnapshot` rejects
+// malformed data and rebuilds the snapshot from an allow-list of fields, so arbitrary
+// SSH directives, credentials or unexpected properties can never be carried along.
+const crypto = require('crypto');
+const { isValidHostAlias, normalizeConnectionTarget } = require('../ssh/hosts');
+const { isPlainObject, isSafeText, pickDefined } = require('../utils/validation');
+
+const LIMITS = Object.freeze({
+    groups: 2000,
+    hosts: 10000,
+    targets: 10000,
+    folders: 2000,
+    groupDepth: 32,
+    idLength: 150,
+    nameLength: 200,
+    aliasLength: 255,
+    pathLength: 4096,
+});
+
+const GROUP_FIELDS = ['id', 'name', 'parent', 'color', 'automatic'];
+const HOST_FIELDS = ['group', 'color', 'favorite', 'label', 'folders', 'folderColors'];
+
+/** Hex colors, plus the theme color names written by early versions. */
+function isValidColor(color) {
+    return color === undefined
+        || (typeof color === 'string' && /^(#[0-9a-f]{6}|charts\.(blue|green|yellow|orange|red|purple))$/i.test(color));
+}
+
+/** Remote folders are POSIX paths, also on Windows servers (`/C:/Users/...`). */
+function isValidRemoteFolder(folder) {
+    return isSafeText(folder, LIMITS.pathLength) && folder.startsWith('/');
+}
+
+function isOptional(value, check) {
+    return value === undefined || check(value);
+}
+
+function isValidGroup(group) {
+    return isPlainObject(group)
+        && isSafeText(group.id, LIMITS.idLength) && group.id !== ''
+        && isSafeText(group.name, LIMITS.nameLength) && group.name !== ''
+        && isOptional(group.automatic, (value) => typeof value === 'boolean')
+        && isValidColor(group.color)
+        && (group.parent === null || isOptional(group.parent, (value) => isSafeText(value, LIMITS.idLength)));
+}
+
+function isValidFolderList(folders) {
+    return Array.isArray(folders) && folders.length <= LIMITS.folders && folders.every(isValidRemoteFolder);
+}
+
+function isValidFolderColorList(entries) {
+    return Array.isArray(entries)
+        && entries.length <= LIMITS.folders
+        && entries.every((entry) => isPlainObject(entry) && isValidRemoteFolder(entry.path) && isValidColor(entry.color));
+}
+
+function isValidHostMetadata(metadata, groupIds) {
+    return isPlainObject(metadata)
+        && (metadata.group === null || isOptional(metadata.group, (id) => groupIds.has(id)))
+        && isValidColor(metadata.color)
+        && isOptional(metadata.favorite, (value) => typeof value === 'boolean')
+        && isOptional(metadata.label, (value) => isSafeText(value, LIMITS.nameLength))
+        && isOptional(metadata.folders, isValidFolderList)
+        && isOptional(metadata.folderColors, isValidFolderColorList);
+}
+
+function isValidSnapshotAlias(alias) {
+    return isValidHostAlias(alias) && alias.length <= LIMITS.aliasLength;
+}
+
+/** Throws if a parent is missing, a cycle exists or nesting is unreasonably deep. */
+function assertValidHierarchy(groupsById) {
+    for (const group of groupsById.values()) {
+        const seen = new Set([group.id]);
+        let parent = group.parent;
+        while (parent) {
+            if (!groupsById.has(parent) || seen.has(parent) || seen.size > LIMITS.groupDepth) {
+                throw new Error('Invalid group hierarchy');
+            }
+            seen.add(parent);
+            parent = groupsById.get(parent).parent;
+        }
+    }
+}
+
+/**
+ * Validate an untrusted snapshot and return a clean copy containing only known fields.
+ * @param {unknown} data
+ * @returns {{ groups: object[], hosts: Record<string, object>, targets: Record<string, object> }}
+ */
+function validateSnapshot(data) {
+    const validShape = isPlainObject(data)
+        && Array.isArray(data.groups) && data.groups.length <= LIMITS.groups
+        && isPlainObject(data.hosts) && Object.keys(data.hosts).length <= LIMITS.hosts
+        && isPlainObject(data.targets) && Object.keys(data.targets).length <= LIMITS.targets;
+    if (!validShape) throw new Error('Invalid sync data');
+
+    const groupsById = new Map();
+    for (const group of data.groups) {
+        if (!isValidGroup(group) || groupsById.has(group.id)) throw new Error('Invalid group');
+        groupsById.set(group.id, group);
+    }
+    assertValidHierarchy(groupsById);
+    const groups = data.groups.map((group) => pickDefined(group, GROUP_FIELDS));
+
+    const hosts = {};
+    for (const [alias, metadata] of Object.entries(data.hosts)) {
+        if (!isValidSnapshotAlias(alias) || !isValidHostMetadata(metadata, groupsById)) {
+            throw new Error('Invalid host metadata');
+        }
+        hosts[alias] = pickDefined(metadata, HOST_FIELDS);
+        if (metadata.folderColors) {
+            hosts[alias].folderColors = metadata.folderColors.map((entry) => pickDefined(entry, ['path', 'color']));
+        }
+    }
+
+    const targets = {};
+    for (const [alias, target] of Object.entries(data.targets)) {
+        if (!isValidSnapshotAlias(alias)) throw new Error('Invalid SSH target');
+        targets[alias] = normalizeConnectionTarget(target);
+    }
+
+    return { groups, hosts, targets };
+}
+
+/** Sort object keys recursively so equal data always serializes identically. */
+function canonicalize(value) {
+    if (Array.isArray(value)) return value.map(canonicalize);
+    if (value && typeof value === 'object') {
+        return Object.fromEntries(Object.keys(value).sort().map((key) => [key, canonicalize(value[key])]));
+    }
+    return value;
+}
+
+/** Stable SHA-256 of any JSON value, independent of object key order. */
+function hashSnapshot(value) {
+    return crypto.createHash('sha256').update(JSON.stringify(canonicalize(value))).digest('hex');
+}
+
+module.exports = { LIMITS, validateSnapshot, hashSnapshot, isValidColor, isValidRemoteFolder };

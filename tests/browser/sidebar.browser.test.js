@@ -1,0 +1,259 @@
+'use strict';
+// Sidebar Webview in a narrow (320px) Chromium viewport: search, drag and drop,
+// context menus, forms, synchronization states and toolbar buttons.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { skipReason, launchBrowser, emit, applyTheme } = require('./harness');
+const { openSidebar } = require('./pages');
+const { ROW_ACTIONS } = require('../../src/webviews/sidebar/row-actions');
+
+const theme = {
+    'sideBar-background': '#181818',
+    'sideBar-foreground': '#ddd',
+    'input-background': '#333',
+    'input-foreground': '#ddd',
+    'menu-background': '#222',
+    'menu-foreground': '#ddd',
+    'menu-selectionBackground': '#2266ab',
+    'menu-selectionForeground': '#fff',
+    'button-background': '#2466ab',
+    'button-foreground': '#fff',
+};
+
+const host = (id, group = null) => ({
+    id, key: id, type: 'host', label: id + '.org', alias: id,
+    target: { hostname: id + '.org', user: 'deploy', port: 2222 },
+    groupId: group, children: [],
+});
+const group = (id, children) => ({ id, key: id, type: 'group', label: id, groupId: id, children });
+
+let browser;
+let page;
+let settings;
+const pageErrors = [];
+
+async function setUp() {
+    browser = await launchBrowser();
+    page = await browser.newPage({ viewport: { width: 320, height: 650 } });
+    page.setDefaultTimeout(4000);
+    page.on('pageerror', (error) => pageErrors.push(String(error)));
+    await openSidebar(page);
+    await applyTheme(page, theme);
+    settings = { interval: 300, groups: [{ id: 'g', name: 'Group' }], counts: { hosts: 1, groups: 1, folders: 0 } };
+}
+
+const sendRows = (rows) => emit(page, { type: 'data', rows, settings, status: 'Synced', rowActions: ROW_ACTIONS });
+const sendSingleHost = (placed = false) => {
+    const row = host('h', placed ? 'g' : null);
+    return sendRows([group('g', placed ? [row] : []), ...(placed ? [] : [row])]);
+};
+const clearMessages = () => page.evaluate(() => { window.messages.length = 0; });
+const messages = () => page.evaluate(() => window.messages);
+const tipText = () => page.locator('#dragTip').innerText();
+
+async function startDrag(selector) {
+    const box = await page.locator(selector).boundingBox();
+    await page.mouse.move(box.x + 75, box.y + 12);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 95, box.y + 12, { steps: 6 });
+    await page.waitForTimeout(100);
+}
+
+async function hoverOver(selector, xOffset = 80, yOffset = 12) {
+    const box = await page.locator(selector).boundingBox();
+    const x = box.x + xOffset;
+    const y = box.y + yOffset;
+    await page.mouse.move(x, y, { steps: 12 });
+    await page.mouse.move(x + 1, y);
+    await page.waitForTimeout(80);
+}
+
+async function finishDrag() {
+    await page.mouse.up();
+    await page.waitForTimeout(100);
+    assert.equal(await page.locator('#dragTip').isHidden(), true);
+    assert.equal(await page.locator('.group-eligible').count(), 0);
+}
+
+async function assertMovedTo(destinationGroup) {
+    const all = await messages();
+    assert.ok(all.some((m) => m.type === 'move' && m.host === 'h' && m.destinationGroup === destinationGroup), JSON.stringify(all));
+}
+
+test('sidebar Webview behaviour at 320px', { skip: skipReason }, async (t) => {
+    await setUp();
+    try {
+    await t.test('search bar is permanent and posts queries', async () => {
+        await sendSingleHost();
+        assert.equal(await page.locator('#q').isVisible(), true);
+        assert.equal(await page.locator('body').evaluate((element) => getComputedStyle(element).padding), '0px');
+        await page.locator('#q').fill('example');
+        assert.ok((await messages()).some((m) => m.type === 'search' && m.q === 'example'));
+        await page.locator('#q').fill('');
+    });
+
+    await t.test('drag a host into a group and back out', async () => {
+        await clearMessages();
+        await startDrag('.row.host');
+        await hoverOver('.row.group');
+        assert.equal(await tipText(), 'Move into Group');
+        await finishDrag();
+        await assertMovedTo('g');
+
+        await sendSingleHost(true);
+        await page.locator('.row.group').click();
+        await clearMessages();
+        await startDrag('.row.host');
+        await hoverOver('.row.group', 4);
+        assert.match(await tipText(), /Ungroup/);
+        await finishDrag();
+        await assertMovedTo(null);
+    });
+
+    await t.test('dropping on an ungrouped host row moves to the root level', async () => {
+        await sendRows([group('g', [host('h', 'g')]), host('h2')]);
+        await clearMessages();
+        await startDrag('.row.host >> nth=0');
+        await hoverOver('.row.host >> nth=1');
+        assert.match(await tipText(), /Ungroup/);
+        assert.equal(await page.locator('.row.drop-insert').count(), 1);
+        await finishDrag();
+        await assertMovedTo(null);
+    });
+
+    await t.test('same-level hover never groups; only the folder-plus target does', async () => {
+        await sendRows([host('h'), host('h2')]);
+        await clearMessages();
+        const before = await page.locator('.row.host >> nth=1').boundingBox();
+        await startDrag('.row.host >> nth=0');
+        await hoverOver('.row.host >> nth=1');
+        await page.waitForTimeout(800);
+        assert.equal(await tipText(), 'Already ungrouped');
+        await finishDrag();
+        assert.equal((await messages()).some((m) => m.type === 'move'), false);
+
+        await clearMessages();
+        await startDrag('.row.host >> nth=0');
+        await hoverOver('.row.host >> nth=1');
+        assert.deepEqual(await page.locator('.row.host >> nth=1').boundingBox(), before, 'rows must not shift while dragging');
+        await hoverOver('.row.host >> nth=1 >> .group-drop-icon', 10, 10);
+        assert.equal(await tipText(), 'Create unnamed group');
+        assert.equal(await page.locator('.group-drop-icon.active').count(), 1);
+        const tipFits = await page.locator('#dragTip').evaluate((element) => {
+            const rect = element.getBoundingClientRect();
+            return rect.width > 100 && rect.height < 35
+                && rect.right <= document.documentElement.clientWidth - 3 && rect.left >= 3
+                && element.scrollWidth <= element.clientWidth;
+        });
+        assert.equal(tipFits, true, 'tooltip must stay on one line inside the Webview');
+        await finishDrag();
+        assert.ok((await messages()).some((m) => m.type === 'move' && m.target === 'h2' && m.independent === false));
+    });
+
+    await t.test('horizontal position selects the nesting level', async () => {
+        settings.groups.push({ id: 'sub', name: 'Group / Sub', parent: 'g' });
+        await sendRows([group('g', [group('sub', [host('h', 'sub'), host('h2', 'sub')])])]);
+        await emit(page, { type: 'revealGroup', key: 'sub' });
+
+        await clearMessages();
+        await startDrag('.row.host >> nth=0');
+        await hoverOver('.row.host >> nth=1', 18);
+        assert.equal(await tipText(), 'Move into Group');
+        await finishDrag();
+        await assertMovedTo('g');
+
+        await clearMessages();
+        await startDrag('.row.host >> nth=0');
+        await hoverOver('.row.host >> nth=1', 4);
+        assert.match(await tipText(), /Ungroup/);
+        await finishDrag();
+        await assertMovedTo(null);
+    });
+
+    await t.test('custom context menu is left-aligned with a red Delete action', async () => {
+        await sendSingleHost();
+        await page.locator('.row.host').click({ button: 'right' });
+        const deleteButton = page.getByRole('button', { name: 'Delete host', exact: true });
+        assert.equal(await deleteButton.isVisible(), true);
+        assert.equal(await deleteButton.locator('svg').count(), 1);
+        const aligned = await page.locator('.menu button').evaluateAll((buttons) => buttons.every(
+            (button) => getComputedStyle(button).justifyContent === 'flex-start' && getComputedStyle(button).textAlign === 'left',
+        ));
+        assert.equal(aligned, true);
+        const iconPositions = await page.locator('.menu button > svg:first-child').evaluateAll(
+            (icons) => icons.map((icon) => icon.getBoundingClientRect().left),
+        );
+        assert.ok(iconPositions.length > 5 && Math.max(...iconPositions) - Math.min(...iconPositions) < 1, String(iconPositions));
+        assert.equal(await deleteButton.evaluate((element) => getComputedStyle(element).color), 'rgb(248, 113, 113)');
+    });
+
+    await t.test('edit and duplicate forms', async () => {
+        await page.getByRole('button', { name: 'Edit SSH connection' }).click();
+        assert.equal(await page.getByRole('heading', { name: 'Edit SSH connection' }).isVisible(), true);
+        assert.equal(await page.getByText('Hostname or IP address', { exact: true }).locator('input').inputValue(), 'h.org');
+        await page.getByRole('button', { name: 'Save', exact: true }).click();
+        assert.ok((await messages()).some((m) => m.type === 'form' && m.action === 'editHost' && m.value.port === 2222));
+        await emit(page, { type: 'formResult', ok: true });
+
+        await page.locator('.row.host').click({ button: 'right' });
+        await page.getByRole('button', { name: 'Duplicate connection' }).click();
+        assert.equal(await page.getByText('SSH alias', { exact: true }).locator('input').inputValue(), 'h-copy');
+        await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+
+        await page.locator('.row.host').click({ button: 'right' });
+        await page.getByRole('button', { name: 'Delete host', exact: true }).click();
+        assert.ok((await messages()).some((m) => m.type === 'action' && m.action === 'deleteHost'));
+    });
+
+    await t.test('color submenu and settings button', async () => {
+        await page.locator('.row.host').hover();
+        await page.getByRole('button', { name: 'More actions (Alt-click for alternative menu)' }).click();
+        await page.getByRole('button', { name: 'Change icon color' }).click();
+        await page.getByRole('button', { name: 'Blue', exact: true }).click();
+        assert.ok((await messages()).some((m) => m.type === 'form' && m.value === '#60a5fa'));
+        await page.locator('#settings').click();
+        assert.ok((await messages()).some((m) => m.type === 'action' && m.action === 'configureSync'));
+    });
+
+    await t.test('every synchronization state is explicit and accessible', async () => {
+        for (const kind of ['disabled', 'idle', 'success', 'ready', 'pending', 'syncing', 'error', 'conflict']) {
+            settings.syncIndicator = { kind, text: kind, detail: 'Details: ' + kind, pending: ['pending', 'error', 'conflict'].includes(kind) };
+            await sendSingleHost();
+            assert.equal(await page.locator('#sync').getAttribute('data-state'), kind);
+            assert.equal(await page.locator('#sync').getAttribute('title'), 'Details: ' + kind);
+            assert.equal(await page.locator('#status').innerText(), kind);
+            assert.equal(await page.locator('#sync').isDisabled(), ['disabled', 'syncing'].includes(kind));
+        }
+    });
+
+    await t.test('refresh animation lasts until the host confirms', async () => {
+        await page.locator('#refresh').click();
+        assert.equal(await page.locator('#refresh').evaluate((element) => element.classList.contains('spinning')), true);
+        await page.waitForTimeout(500);
+        assert.equal(await page.locator('#refresh').isDisabled(), true);
+        await emit(page, { type: 'refreshResult' });
+        await page.waitForTimeout(100);
+        assert.equal(await page.locator('#refresh').isEnabled(), true);
+    });
+
+    await t.test('add host form posts a validated request', async () => {
+        await page.locator('#newHost').click();
+        assert.equal(await page.getByRole('heading', { name: 'Add SSH host' }).isVisible(), true);
+        await page.getByText('Connection name / SSH alias', { exact: true }).locator('input').fill('new-server');
+        await page.getByText('Hostname or IP address', { exact: true }).locator('input').fill('example.org');
+        await page.getByText('SSH username (optional)', { exact: true }).locator('input').fill('deploy');
+        await page.getByText('Remote folder (optional)', { exact: true }).locator('input').fill('/var/www');
+        await page.getByRole('button', { name: 'Add host', exact: true }).click();
+        assert.ok((await messages()).some((m) => m.type === 'form' && m.action === 'newHost'
+            && m.value.alias === 'new-server' && m.value.port === 22 && m.value.hostname === 'example.org'));
+        await emit(page, { type: 'formResult', ok: true });
+        assert.equal(await page.locator('.formbox').count(), 0);
+    });
+
+    await t.test('no script errors were raised', () => {
+        assert.deepEqual(pageErrors, []);
+    });
+    } finally {
+        await browser.close();
+    }
+});

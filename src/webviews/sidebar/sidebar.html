@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src {{cspSource}}; script-src 'nonce-{{nonce}}';">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="{{asset:sidebar/sidebar.css}}">
+</head>
+<body>
+    <header>
+        <div class="search">
+            <span id="searchIcon"></span>
+            <input id="q" placeholder="Search hosts, sites, folders…" aria-label="Search hosts" autocomplete="off">
+            <button id="clear" title="Clear search" aria-label="Clear search">×</button>
+        </div>
+        <div class="status">
+            <span id="status" role="status">Loading…</span>
+            <button id="newHost" title="Add SSH host"></button>
+            <button id="group" title="Create group"></button>
+            <button id="sync" title="Sync now"></button>
+            <button id="refresh" title="Refresh"></button>
+            <button id="settings" title="Open SSH Organizer settings"></button>
+        </div>
+    </header>
+    <main id="list"></main>
+    <div id="dragTip" class="drag-tip" hidden></div>
+
+    <script nonce="{{nonce}}" src="{{asset:shared/dom.js}}"></script>
+    <script nonce="{{nonce}}" src="{{asset:sidebar/icons.js}}"></script>
+    <script nonce="{{nonce}}" src="{{asset:sidebar/context-menu.js}}"></script>
+    <script nonce="{{nonce}}" src="{{asset:sidebar/forms.js}}"></script>
+    <script nonce="{{nonce}}" src="{{asset:sidebar/drag-and-drop.js}}"></script>
+    <script nonce="{{nonce}}" src="{{asset:sidebar/sidebar.js}}"></script>
+</body>
+</html>

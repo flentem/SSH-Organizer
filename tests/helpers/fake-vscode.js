@@ -1,0 +1,188 @@
+'use strict';
+// A small in-memory stand-in for the parts of the VS Code API the extension uses.
+// It lets tests activate the real extension in plain Node.js.
+const Module = require('module');
+const path = require('path');
+
+const clone = (value) => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
+
+/** A Memento backed by a Map that may be shared between simulated windows. */
+function createMemento(storage = new Map()) {
+    return {
+        storage,
+        get: (key, defaultValue) => (storage.has(key) ? clone(storage.get(key)) : defaultValue),
+        update: async (key, value) => {
+            if (value === undefined) storage.delete(key);
+            else storage.set(key, clone(value));
+        },
+        keys: () => [...storage.keys()],
+        setKeysForSync() {},
+    };
+}
+
+function createSecretStorage(secrets = new Map()) {
+    return {
+        secrets,
+        get: async (key) => secrets.get(key),
+        store: async (key, value) => { secrets.set(key, value); },
+        delete: async (key) => { secrets.delete(key); },
+    };
+}
+
+function createWebview() {
+    const listeners = [];
+    return {
+        html: '',
+        options: {},
+        cspSource: 'vscode-resource:',
+        messages: [],
+        asWebviewUri: (uri) => ({ toString: () => 'vscode-resource:' + uri.fsPath }),
+        postMessage(message) {
+            this.messages.push(clone(message));
+            return Promise.resolve(true);
+        },
+        onDidReceiveMessage(listener) {
+            listeners.push(listener);
+            return { dispose() {} };
+        },
+        /** Simulate a message sent by the Webview's script. */
+        receive(message) {
+            return Promise.all(listeners.map((listener) => listener(message)));
+        },
+    };
+}
+
+/**
+ * Create a fake `vscode` module.
+ * @param {object} options
+ * @param {Record<string, object>} [options.userSettings] `section.key` -> value (user level)
+ * @param {Record<string, object>} [options.workspaceSettings] `section.key` -> value (workspace level)
+ * @param {object[]} [options.workspaceFolders]
+ */
+function createFakeVscode({ userSettings = {}, workspaceSettings = {}, workspaceFolders } = {}) {
+    const commands = new Map();
+    const dialogs = { warnings: [], inputs: [], quickPicks: [], saveDialogs: [], openDialogs: [] };
+    const shown = { errors: [], information: [], warnings: [] };
+    const views = {};
+    const panels = [];
+
+    const configuration = (section) => ({
+        get(key, defaultValue) {
+            const name = section + '.' + key;
+            if (Object.hasOwn(workspaceSettings, name)) return workspaceSettings[name];
+            if (Object.hasOwn(userSettings, name)) return userSettings[name];
+            return defaultValue;
+        },
+        inspect(key) {
+            const name = section + '.' + key;
+            return { key: name, globalValue: userSettings[name], workspaceValue: workspaceSettings[name] };
+        },
+        async update(key, value) {
+            userSettings[section + '.' + key] = value;
+        },
+    });
+
+    const Uri = {
+        file: (fsPath) => ({ scheme: 'file', fsPath, path: fsPath, toString: () => 'file://' + fsPath }),
+        from: (components) => ({ ...components, toString: () => `${components.scheme}://${components.authority}${components.path}` }),
+    };
+
+    const vscode = {
+        Uri,
+        ViewColumn: { One: 1 },
+        ConfigurationTarget: { Global: 1 },
+        workspace: {
+            workspaceFolders,
+            getConfiguration: configuration,
+            onDidChangeConfiguration: () => ({ dispose() {} }),
+        },
+        window: {
+            showErrorMessage: (message) => shown.errors.push(message),
+            showInformationMessage: (message) => shown.information.push(message),
+            showWarningMessage: async (message, ...rest) => {
+                shown.warnings.push(message);
+                return rest.length ? dialogs.warnings.shift() : undefined;
+            },
+            showInputBox: async () => dialogs.inputs.shift(),
+            showQuickPick: async () => dialogs.quickPicks.shift(),
+            showSaveDialog: async () => dialogs.saveDialogs.shift(),
+            showOpenDialog: async () => dialogs.openDialogs.shift(),
+            registerWebviewViewProvider(id, provider) {
+                views[id] = provider;
+                return { dispose() {} };
+            },
+            createWebviewPanel(viewType, title, column, options) {
+                let disposeListener = () => {};
+                const panel = {
+                    viewType,
+                    title,
+                    options,
+                    webview: createWebview(),
+                    revealed: 0,
+                    reveal() { this.revealed++; },
+                    onDidDispose(listener) { disposeListener = listener; return { dispose() {} }; },
+                    dispose() { disposeListener(); },
+                };
+                panels.push(panel);
+                return panel;
+            },
+        },
+        commands: {
+            registerCommand(name, handler) {
+                commands.set(name, handler);
+                return { dispose() {} };
+            },
+            executeCommand: async (name, ...args) => commands.get(name)?.(...args),
+        },
+        extensions: { getExtension: () => ({}) },
+    };
+
+    /** Resolve the sidebar view the way VS Code does when it becomes visible. */
+    function showSidebar(id = 'sshOrganizer') {
+        const webview = createWebview();
+        const view = { webview, onDidDispose: () => ({ dispose() {} }) };
+        views[id].resolveWebviewView(view);
+        return webview;
+    }
+
+    return { vscode, commands, dialogs, shown, views, panels, showSidebar };
+}
+
+/**
+ * Activate the real extension against a fake VS Code.
+ * Pass the same `globalStorage`/`secretStorage` Maps to simulate several windows of one
+ * VS Code profile, or a later restart.
+ */
+function activateExtension({ globalStorage = new Map(), secretStorage = new Map(), ...fakeOptions } = {}) {
+    const fake = createFakeVscode(fakeOptions);
+    const context = {
+        subscriptions: [],
+        globalState: createMemento(globalStorage),
+        secrets: createSecretStorage(secretStorage),
+    };
+    const extensionPath = path.resolve(__dirname, '..', '..', 'src', 'extension.js');
+    const originalLoad = Module._load;
+    Module._load = function load(request, parent, isMain) {
+        if (request === 'vscode') return fake.vscode;
+        return originalLoad.call(this, request, parent, isMain);
+    };
+    try {
+        // Fresh module instances for every simulated window.
+        for (const key of Object.keys(require.cache)) {
+            if (key.includes(path.sep + 'src' + path.sep)) delete require.cache[key];
+        }
+        require(extensionPath).activate(context);
+    } finally {
+        Module._load = originalLoad;
+    }
+    return {
+        ...fake,
+        context,
+        globalStorage,
+        secretStorage,
+        run: (name, ...args) => fake.commands.get('sshOrganizer.' + name)(...args),
+        dispose: () => context.subscriptions.forEach((subscription) => subscription?.dispose?.()),
+    };
+}
+
+module.exports = { createFakeVscode, createMemento, createSecretStorage, createWebview, activateExtension };

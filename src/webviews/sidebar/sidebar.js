@@ -1,0 +1,346 @@
+// Sidebar entry point: renders rows, wires the toolbar and talks to the extension host.
+//
+// Messages to the extension host:
+//   { type: 'ready' } | { type: 'search', q } | { type: 'action', action, id? }
+//   { type: 'form', action, id?, value } | { type: 'move', host, target, destinationGroup?, independent? }
+// Messages from the extension host:
+//   data, revealGroup, formResult, openForm, refreshResult, newHost, query, focus
+(function (sidebar) {
+    'use strict';
+
+    const { createElement } = window.WebviewDom;
+    const vscode = acquireVsCodeApi();
+    const searchInput = document.getElementById('q');
+    const list = document.getElementById('list');
+
+    const ROW_INDENT = 12;
+    const ROW_BASE_PADDING = 2;
+    /** Keep the refresh animation visible long enough to be noticed. */
+    const MIN_REFRESH_ANIMATION_MS = 350;
+
+    const SYNC_ICONS = {
+        disabled: 'cloudOff',
+        idle: 'cloud',
+        success: 'cloudCheck',
+        ready: 'cloudCheck',
+        pending: 'cloudUpload',
+        syncing: 'cloudSync',
+        error: 'cloudError',
+        conflict: 'cloudError',
+    };
+
+    const state = {
+        settings: {},
+        rows: [],
+        /** Context-menu actions per row type, provided by the extension host. */
+        rowActions: {},
+        expanded: new Set(vscode.getState()?.expanded || []),
+    };
+    let redrawAfterDrag = false;
+    let refreshStartedAt = 0;
+
+    // ---- Messaging ----
+
+    const postMessage = (message) => vscode.postMessage(message);
+    const postAction = (action, row) => postMessage({ type: 'action', action, id: row?.id });
+    const postForm = (action, row, value) => postMessage({ type: 'form', action, id: row?.id, value });
+
+    // ---- Modules ----
+
+    let forms;
+    const menus = sidebar.createContextMenus({
+        state,
+        openForm: (action, row) => forms.open(action, row),
+        postAction,
+        postForm,
+    });
+    forms = sidebar.createForms({ state, closeMenus: menus.close, postForm });
+    const dragAndDrop = sidebar.createDragAndDrop({
+        state,
+        list,
+        tooltip: document.getElementById('dragTip'),
+        postMessage,
+        onDragFinished() {
+            if (!redrawAfterDrag) return;
+            redrawAfterDrag = false;
+            draw();
+        },
+    });
+
+    function persistViewState() {
+        vscode.setState({ expanded: [...state.expanded], q: searchInput.value });
+    }
+
+    function iconButton(iconName, title, onClick) {
+        const button = createElement('button');
+        button.title = title;
+        button.setAttribute('aria-label', title);
+        button.append(sidebar.icon(iconName));
+        button.onclick = (event) => {
+            event.stopPropagation();
+            onClick(event);
+        };
+        return button;
+    }
+
+    function connectWithDefaultWindow(row) {
+        postAction(state.settings.preferences?.defaultWindow === 'new' ? 'open' : 'openCurrent', row);
+    }
+
+    // ---- Rendering ----
+
+    function rowIcon(row) {
+        const preferred = state.settings.preferences?.icon;
+        const name = row.type === 'host' && ['server', 'terminal'].includes(preferred) ? preferred : row.type;
+        const icon = sidebar.icon(name);
+        if (row.color && /^#[0-9a-f]{6}$/i.test(row.color)) icon.style.color = row.color;
+        else if (row.color && /^charts\.[a-z]+$/.test(row.color)) icon.style.color = 'var(--vscode-' + row.color.replace('.', '-') + ')';
+        else if (row.type === 'group') icon.style.color = 'var(--vscode-charts-blue)';
+        else if (row.type === 'favorites') icon.style.color = 'var(--vscode-charts-yellow)';
+        else icon.classList.add('muted');
+        return icon;
+    }
+
+    function rowButtons(row, element) {
+        const buttons = createElement('span', 'actions');
+        if (row.type === 'host' || row.type === 'folder') {
+            buttons.append(
+                iconButton('connect', 'Connect in current window', () => postAction('openCurrent', row)),
+                iconButton('open', 'Connect in new window', () => postAction('open', row)),
+            );
+        }
+        if (state.rowActions[row.type]) {
+            buttons.append(iconButton('more', 'More actions (Alt-click for alternative menu)', (event) => menus.openFromButton(event, row, element)));
+        }
+        return buttons;
+    }
+
+    function toggleRow(row) {
+        if (row.children.length) {
+            if (state.expanded.has(row.key)) state.expanded.delete(row.key);
+            else state.expanded.add(row.key);
+            persistViewState();
+            draw();
+        } else if (row.type === 'folder') {
+            postAction('open', row);
+        }
+    }
+
+    function handleRowKey(event, row, element) {
+        if (event.target !== element) return;
+        if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            if (row.type === 'host') connectWithDefaultWindow(row);
+            else toggleRow(row);
+        }
+        if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) menus.openFromButton(event, row, element);
+    }
+
+    function createRowElement(row, depth) {
+        const element = createElement('div', 'row ' + row.type);
+        element.rowData = row;
+        element.style.paddingLeft = ROW_BASE_PADDING + depth * ROW_INDENT + 'px';
+        element.tabIndex = 0;
+        element.title = row.description ? row.label + ' — ' + row.description : row.label;
+        if (state.rowActions[row.type]) {
+            // Read by VS Code to show the native context menu contributed in package.json.
+            element.setAttribute('data-vscode-context', JSON.stringify({
+                webviewSection: 'sshOrganizerRow',
+                sshOrganizerKind: row.type,
+                sshOrganizerNode: row.id,
+                preventDefaultContextMenuItems: true,
+            }));
+        }
+
+        const expanded = state.expanded.has(row.key) || Boolean(searchInput.value);
+        const chevron = createElement('span', 'chev');
+        if (row.children.length) chevron.append(sidebar.icon(expanded ? 'down' : 'right'));
+        element.append(chevron, rowIcon(row), createElement('span', 'label', row.label));
+        if (row.missing) element.append(createElement('span', 'muted', '↓'));
+        element.append(rowButtons(row, element));
+
+        element.onclick = () => toggleRow(row);
+        element.ondblclick = () => {
+            if (row.type === 'host') connectWithDefaultWindow(row);
+        };
+        element.onkeydown = (event) => handleRowKey(event, row, element);
+        element.oncontextmenu = (event) => menus.handleRowContextMenu(event, row);
+
+        if (row.type === 'host') {
+            const groupTarget = createElement('span', 'group-drop-icon');
+            groupTarget.append(sidebar.icon('add'));
+            groupTarget.setAttribute('aria-label', 'Create group');
+            element.append(groupTarget);
+            dragAndDrop.attachDragSource(element, row);
+        }
+        if (row.type === 'group' || row.type === 'host') dragAndDrop.attachDropTarget(element, row, depth);
+        else dragAndDrop.attachInertRow(element);
+        return { element, expanded };
+    }
+
+    function appendRow(row, depth) {
+        const { element, expanded } = createRowElement(row, depth);
+        list.append(element);
+        if (expanded) {
+            for (const child of row.children) appendRow(child, depth + 1);
+        }
+    }
+
+    function draw() {
+        // Redrawing during a drag would destroy the row being dragged.
+        if (dragAndDrop.isDragging()) {
+            redrawAfterDrag = true;
+            return;
+        }
+        list.replaceChildren();
+        if (!state.rows.length) {
+            list.append(createElement('div', 'empty', searchInput.value ? 'No matching hosts' : 'No SSH hosts found'));
+            return;
+        }
+        for (const row of state.rows) appendRow(row, 0);
+    }
+
+    function renderSyncStatus(statusText) {
+        const button = document.getElementById('sync');
+        const indicator = state.settings.syncIndicator
+            || { kind: 'idle', text: statusText || 'Not checked', detail: statusText || 'Sync now', pending: false };
+        if (button.dataset.state !== indicator.kind) {
+            button.replaceChildren(sidebar.icon(SYNC_ICONS[indicator.kind] || 'cloud'));
+            button.dataset.state = indicator.kind;
+        }
+        button.dataset.pending = String(Boolean(indicator.pending));
+        button.disabled = indicator.kind === 'disabled' || indicator.kind === 'syncing';
+        button.title = indicator.detail || indicator.text;
+        button.setAttribute('aria-label', 'Sync: ' + indicator.text + (button.disabled ? '' : '. Click to synchronize'));
+
+        const status = document.getElementById('status');
+        status.textContent = indicator.text;
+        status.title = indicator.detail || indicator.text;
+    }
+
+    function applyPreferences() {
+        const preferences = state.settings.preferences || {};
+        document.body.classList.toggle('comfortable', preferences.density === 'comfortable');
+        document.body.classList.toggle('no-animations', preferences.animations === false);
+        document.body.classList.toggle('no-guides', preferences.showGuides === false);
+    }
+
+    // ---- Search and toolbar ----
+
+    function sendSearch() {
+        persistViewState();
+        postMessage({ type: 'search', q: searchInput.value });
+    }
+
+    function clearSearch() {
+        searchInput.value = '';
+        sendSearch();
+    }
+
+    function startRefreshAnimation(button) {
+        refreshStartedAt = performance.now();
+        button.classList.add('spinning');
+        button.disabled = true;
+        button.setAttribute('aria-busy', 'true');
+    }
+
+    function finishRefreshAnimation() {
+        const button = document.getElementById('refresh');
+        const remaining = Math.max(0, MIN_REFRESH_ANIMATION_MS - (performance.now() - refreshStartedAt));
+        setTimeout(() => {
+            button.classList.remove('spinning');
+            button.disabled = false;
+            button.removeAttribute('aria-busy');
+        }, remaining);
+    }
+
+    function setUpToolbar() {
+        document.getElementById('searchIcon').append(sidebar.icon('search'));
+        searchInput.value = vscode.getState()?.q || '';
+        searchInput.oninput = sendSearch;
+        searchInput.onkeydown = (event) => {
+            if (event.key === 'Escape') clearSearch();
+        };
+        document.getElementById('clear').onclick = () => {
+            clearSearch();
+            searchInput.focus();
+        };
+
+        const toolbar = [
+            ['newHost', 'newHost', () => forms.open('newHost')],
+            ['group', 'add', () => forms.open('addGroup')],
+            ['sync', 'cloud', () => postAction('syncNow')],
+            ['refresh', 'refresh', (button) => {
+                startRefreshAnimation(button);
+                postAction('refresh');
+            }],
+            ['settings', 'settings', () => postAction('configureSync')],
+        ];
+        for (const [id, iconName, onClick] of toolbar) {
+            const button = document.getElementById(id);
+            button.append(sidebar.icon(iconName));
+            button.onclick = () => onClick(button);
+        }
+    }
+
+    // ---- Events ----
+
+    function findRow(rows, id) {
+        for (const row of rows) {
+            if (row.id === id) return row;
+            const child = findRow(row.children || [], id);
+            if (child) return child;
+        }
+        return null;
+    }
+
+    const messageHandlers = {
+        data(message) {
+            state.rows = message.rows;
+            state.settings = message.settings || {};
+            state.rowActions = message.rowActions || {};
+            applyPreferences();
+            renderSyncStatus(message.status);
+            draw();
+        },
+        revealGroup(message) {
+            state.expanded.add(message.key);
+            persistViewState();
+            draw();
+        },
+        formResult(message) {
+            if (!forms.showResult(message)) list.prepend(createElement('div', 'empty', message.error));
+        },
+        openForm(message) {
+            const row = findRow(state.rows, message.id);
+            if (row) forms.open(message.action, row);
+        },
+        refreshResult: finishRefreshAnimation,
+        newHost: () => forms.open('newHost'),
+        query(message) {
+            searchInput.value = message.q;
+            persistViewState();
+        },
+        focus: () => searchInput.focus(),
+    };
+
+    window.addEventListener('message', (event) => {
+        const message = event.data;
+        if (message && Object.hasOwn(messageHandlers, message.type)) messageHandlers[message.type](message);
+    });
+
+    document.addEventListener('click', (event) => {
+        if (menus.isOpen() && !menus.containsTarget(event.target)) menus.close();
+    });
+
+    document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape') return;
+        if (dragAndDrop.isDragging()) dragAndDrop.cancel();
+        menus.close();
+        forms.dismiss();
+    });
+
+    setUpToolbar();
+    sendSearch();
+    postMessage({ type: 'ready' });
+})(window.SshOrganizerSidebar = window.SshOrganizerSidebar || {});

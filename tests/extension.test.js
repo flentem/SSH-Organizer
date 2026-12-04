@@ -1,0 +1,266 @@
+'use strict';
+// End-to-end tests: the real extension, Webview providers and commands run against a fake
+// VS Code API. Two "computers" synchronize through a shared folder.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { activateExtension } = require('./helpers/fake-vscode');
+const { readConnectionTargets } = require('../src/ssh/config-reader');
+const { SNAPSHOT_FILE_NAME } = require('../src/sync/providers/document');
+
+const masterKey = 'test-master-key';
+const groupRow = (id) => JSON.stringify(['group', id, '']);
+const hostRow = (alias) => JSON.stringify(['host', alias, '']);
+
+function withTempDir(run) {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'ssh-organizer-test-'));
+    return Promise.resolve(run(directory)).finally(() => fs.rmSync(directory, { recursive: true, force: true }));
+}
+
+/** Activate a simulated VS Code window using `configFile` as its SSH configuration. */
+function openWindow(configFile, storage = {}) {
+    const client = activateExtension({
+        ...storage,
+        userSettings: { 'remote.SSH.configFile': configFile, 'sshOrganizer.sync.interval': 0 },
+    });
+    const sidebar = client.showSidebar();
+    const app = client.views.sshOrganizer.app;
+
+    /** Wait until `predicate` holds, letting pending promises settle. */
+    async function waitFor(predicate, description) {
+        for (let attempt = 0; attempt < 200; attempt++) {
+            if (predicate()) return;
+            await new Promise((resolve) => setTimeout(resolve, 5));
+        }
+        assert.fail('Timed out waiting for ' + description);
+    }
+
+    /** Submit a sidebar form the way the Webview does and return the host's answer. */
+    async function submitForm(action, rowId, value) {
+        const before = sidebar.messages.length;
+        await sidebar.receive({ type: 'form', action, id: rowId, value });
+        let result;
+        await waitFor(() => {
+            result = sidebar.messages.slice(before).find((message) => message.type === 'formResult');
+            return Boolean(result);
+        }, 'form result');
+        if (!result.ok) throw new Error(result.error);
+    }
+
+    /** Send a message to the settings page the way its script does and return the result. */
+    async function settingsRequest(message) {
+        await client.run('configureSync');
+        const panel = client.panels.at(-1);
+        if (!panel.ready) {
+            await panel.webview.receive({ type: 'ready' });
+            panel.ready = true;
+        }
+        const before = panel.webview.messages.length;
+        await panel.webview.receive(message);
+        const result = panel.webview.messages.slice(before).find((entry) => entry.type === 'result');
+        if (!result.ok) throw new Error(result.message);
+        return result;
+    }
+
+    return {
+        ...client,
+        app,
+        sidebar,
+        submitForm,
+        settingsRequest,
+        waitFor,
+        saveSync: (settings) => settingsRequest({ type: 'saveSync', value: settings }),
+        indicator: () => app.syncIndicator(),
+        organizer: () => app.store.readOrganizer(),
+    };
+}
+
+test('two computers synchronize through a folder; hosts are created, edited and deleted safely', async () => {
+    await withTempDir(async (directory) => {
+        const config = path.join(directory, 'config');
+        const syncFolder = path.join(directory, 'sync');
+        fs.mkdirSync(syncFolder);
+        fs.writeFileSync(config, 'Host example\n    HostName example.org\n');
+        const settings = { provider: 'folder', folder: syncFolder, passphrase: masterKey, interval: 0 };
+        const windows = [];
+        const open = (storage) => {
+            const window = openWindow(config, storage);
+            windows.push(window);
+            return window;
+        };
+
+        try {
+            let a = open();
+            a.dialogs.warnings.push('Upload local');
+            await a.submitForm('addGroup', undefined, 'Development');
+            await a.saveSync(settings);
+            assert.equal(a.indicator().kind, 'success');
+
+            const b = open();
+            b.dialogs.warnings.push('Download cloud');
+            await b.saveSync(settings);
+            assert.equal(b.organizer().groups[0].name, 'Development');
+
+            const groupId = a.organizer().groups[0].id;
+            await a.submitForm('rename', groupRow(groupId), 'A change');
+            assert.equal(a.indicator().kind, 'pending');
+            assert.equal(a.indicator().pending, true);
+
+            // Pending changes survive a restart.
+            a.dispose();
+            a = open({ globalStorage: a.globalStorage, secretStorage: a.secretStorage });
+            assert.equal(a.indicator().kind, 'pending');
+            await a.waitFor(() => a.app.sync.statusText !== 'Cloud sync disabled', 'startup check');
+            assert.equal(a.indicator().kind, 'pending', 'folder storage never publishes in the background');
+
+            a.dialogs.warnings.push('Publish');
+            await a.run('syncNow');
+            assert.equal(a.indicator().kind, 'success');
+            await b.run('syncNow');
+            assert.equal(b.organizer().groups[0].name, 'A change');
+            assert.deepEqual(a.shown.errors, []);
+            assert.deepEqual(b.shown.errors, []);
+
+            // Create a host through the sidebar form.
+            const host = { alias: 'new-server', hostname: 'new.example.org', user: 'deploy', port: 2222, group: groupId, folder: '/var/www' };
+            await a.submitForm('newHost', undefined, host);
+            assert.equal(a.indicator().kind, 'pending');
+            assert.deepEqual(readConnectionTargets(config)['new-server'], { hostname: 'new.example.org', user: 'deploy', port: 2222 });
+            assert.deepEqual(a.organizer().hosts['new-server'], { group: groupId, folders: ['/var/www'] });
+            const written = fs.readFileSync(config, 'utf8');
+            assert.ok(written.includes('Host example'));
+            assert.ok(fs.readdirSync(directory).some((name) => name.startsWith('config.ssh-organizer-backup-')));
+            await assert.rejects(a.submitForm('newHost', undefined, { ...host, alias: 'NEW-SERVER' }), /already exists/);
+            await assert.rejects(a.submitForm('newHost', undefined, { ...host, alias: 'other', hostname: 'bad\nProxyCommand evil' }), /Invalid SSH target/);
+            await assert.rejects(a.submitForm('newHost', undefined, { ...host, alias: 'other', hostname: '%h' }), /literal hostname/);
+            assert.equal(fs.readFileSync(config, 'utf8'), written);
+
+            // Edit and duplicate.
+            await a.submitForm('editHost', hostRow('new-server'), { hostname: 'edited.example.org', user: 'deploy', port: 2200 });
+            assert.equal(readConnectionTargets(config)['new-server'].hostname, 'edited.example.org');
+            await a.submitForm('duplicateHost', hostRow('new-server'), { alias: 'copy-server', hostname: 'edited.example.org', user: 'deploy', port: 2200 });
+            assert.deepEqual(a.organizer().hosts['copy-server'].folders, ['/var/www']);
+
+            // Delete asks first; cancelling changes nothing.
+            a.dialogs.warnings.push(undefined);
+            await a.run('deleteHost', { type: 'host', host: 'copy-server' });
+            assert.ok(readConnectionTargets(config)['copy-server']);
+            a.dialogs.warnings.push('Delete host');
+            await a.run('deleteHost', { type: 'host', host: 'copy-server' });
+            assert.equal(readConnectionTargets(config)['copy-server'], undefined);
+            assert.equal(a.organizer().hosts['copy-server'], undefined);
+            assert.equal(a.indicator().kind, 'pending');
+
+            a.dialogs.warnings.push('Publish');
+            await a.run('syncNow');
+            assert.equal(a.indicator().kind, 'success');
+            b.dialogs.warnings.push('Download cloud');
+            await b.run('syncNow');
+            assert.equal(b.indicator().kind, 'success');
+            assert.deepEqual(b.app.store.readRemoteTargets()['new-server'], { hostname: 'edited.example.org', user: 'deploy', port: 2200 });
+
+            // Both sides change: conflict, local changes stay pending.
+            await a.submitForm('rename', groupRow(groupId), 'Local A');
+            await b.submitForm('rename', groupRow(groupId), 'Local B');
+            b.dialogs.warnings.push('Publish');
+            await b.run('syncNow');
+            await a.run('syncNow');
+            assert.equal(a.indicator().kind, 'conflict');
+            assert.equal(a.indicator().pending, true);
+
+            // A vanished remote snapshot is an error, never a silent re-upload.
+            const remoteFile = path.join(syncFolder, SNAPSHOT_FILE_NAME);
+            fs.renameSync(remoteFile, remoteFile + '.bak');
+            await a.run('syncNow');
+            assert.equal(a.indicator().kind, 'error');
+            assert.equal(a.indicator().pending, true);
+            fs.renameSync(remoteFile + '.bak', remoteFile);
+
+            a.dialogs.warnings.push('Disable');
+            await a.settingsRequest({ type: 'action', action: 'disableSync' });
+            assert.equal(a.indicator().kind, 'disabled');
+            assert.equal(a.indicator().pending, false);
+            assert.equal(await a.context.secrets.get('sshOrganizer.providerPass'), undefined);
+            await assert.rejects(a.saveSync({ ...settings, provider: 'php' }), /Invalid storage provider/);
+        } finally {
+            for (const window of windows) window.dispose();
+        }
+    });
+});
+
+test('two windows of one profile do not overwrite each other\'s organizer changes', async () => {
+    await withTempDir(async (directory) => {
+        const config = path.join(directory, 'config');
+        fs.writeFileSync(config, 'Host one\n    HostName one.example\nHost two\n    HostName two.example\n');
+        const shared = { globalStorage: new Map(), secretStorage: new Map() };
+        const first = openWindow(config, shared);
+        const second = openWindow(config, shared);
+        try {
+            await first.submitForm('addGroup', undefined, 'From first window');
+            await second.submitForm('addGroup', undefined, 'From second window');
+            await second.run('favorite', { type: 'host', host: 'one' });
+            await first.run('favorite', { type: 'host', host: 'two' });
+            const organizer = first.organizer();
+            assert.deepEqual(organizer.groups.map((group) => group.name).sort(), ['From first window', 'From second window']);
+            assert.equal(organizer.hosts.one.favorite, true);
+            assert.equal(organizer.hosts.two.favorite, true);
+        } finally {
+            first.dispose();
+            second.dispose();
+        }
+    });
+});
+
+test('a workspace setting cannot redirect where the SSH configuration is written', () => {
+    const client = activateExtension({ workspaceSettings: { 'remote.SSH.configFile': '/tmp/attacker-chosen-file' } });
+    try {
+        client.showSidebar();
+        const { app } = client.views.sshOrganizer;
+        assert.equal(app.sshConfig.configFile(), path.join(os.homedir(), '.ssh', 'config'));
+    } finally {
+        client.dispose();
+    }
+});
+
+test('export overwrites a confirmed file privately; import rejects invalid files', async () => {
+    await withTempDir(async (directory) => {
+        const config = path.join(directory, 'config');
+        fs.writeFileSync(config, 'Host one\n    HostName one.example\n    User deploy\n');
+        const client = openWindow(config);
+        try {
+            const exportFile = path.join(directory, 'export.json');
+            fs.writeFileSync(exportFile, 'old contents', { mode: 0o644 });
+            client.dialogs.saveDialogs.push({ scheme: 'file', fsPath: exportFile });
+            client.dialogs.warnings.push('Export');
+            await client.run('exportConfig');
+            assert.deepEqual(client.shown.errors, []);
+            const exported = JSON.parse(fs.readFileSync(exportFile, 'utf8'));
+            assert.deepEqual(exported.targets.one, { hostname: 'one.example', user: 'deploy' });
+            if (process.platform !== 'win32') assert.equal(fs.statSync(exportFile).mode & 0o777, 0o600);
+
+            const invalid = path.join(directory, 'invalid.json');
+            fs.writeFileSync(invalid, JSON.stringify({ groups: [], hosts: { '-oEvil': {} }, targets: {} }));
+            client.dialogs.openDialogs.push([{ scheme: 'file', fsPath: invalid }]);
+            const result = await client.run('importConfig');
+            assert.match(result.error, /Not a valid SSH Organizer export: Invalid host metadata/);
+        } finally {
+            client.dispose();
+        }
+    });
+});
+
+test('the folder opened in a remote window is remembered for its host', async () => {
+    const client = activateExtension({
+        workspaceFolders: [{ uri: { scheme: 'vscode-remote', authority: 'ssh-remote+web-1', path: '/var/www/site' } }],
+    });
+    try {
+        client.showSidebar();
+        const { app } = client.views.sshOrganizer;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        assert.deepEqual(app.store.readOrganizer().hosts['web-1'].folders, ['/var/www/site']);
+    } finally {
+        client.dispose();
+    }
+});

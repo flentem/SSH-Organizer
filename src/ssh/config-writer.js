@@ -1,0 +1,176 @@
+'use strict';
+// Modifications of the user's OpenSSH configuration.
+//
+// Safety rules applied by every function in this module:
+// - Only values that passed strict validation are written (no new directives can be injected).
+// - The original file is backed up before it is changed.
+// - The file is replaced atomically, and only if nobody changed it in the meantime.
+// - Symbolic links, Include directives and shared or duplicate Host blocks are refused,
+//   because editing them could silently change unrelated connections.
+const fs = require('fs');
+const path = require('path');
+const { isValidHostAlias, normalizeConnectionTarget } = require('./hosts');
+const { MAX_TEXT_FILE_BYTES, writeBackup, replaceFileAtomically } = require('../utils/files');
+
+const DEFAULT_FILE_MODE = 0o600;
+
+/** The indented HostName, User and Port lines of a block, each ending with `newline`. */
+function formatManagedDirectives(target, newline) {
+    const lines = [`    HostName ${target.hostname}`];
+    if (target.user) lines.push(`    User ${target.user}`);
+    if (target.port) lines.push(`    Port ${target.port}`);
+    return lines.map((line) => line + newline);
+}
+
+/** Format one Host block. `newline` keeps the file's existing line endings. */
+function formatHostBlock(alias, target, newline = '\n') {
+    return [`Host ${alias}${newline}`, ...formatManagedDirectives(target, newline)].join('');
+}
+
+/**
+ * True when the configuration starts with directives outside any Host or Match block.
+ * Such global directives would become part of a Host block prepended in front of them.
+ */
+function startsWithGlobalDirectives(contents) {
+    for (const line of contents.split(/\r?\n/)) {
+        const trimmed = line.trim();
+        if (!trimmed || trimmed.startsWith('#')) continue;
+        return !/^(Host|Match)(\s|=)/i.test(trimmed);
+    }
+    return false;
+}
+
+/** Read an existing regular, non-symlinked configuration file, or return null if it is missing. */
+function readEditableConfig(file) {
+    let stats;
+    try {
+        stats = fs.lstatSync(file);
+    } catch (error) {
+        if (error.code === 'ENOENT') return null;
+        throw error;
+    }
+    if (stats.isSymbolicLink()) throw new Error('Editing a symlinked SSH config is not supported; edit it manually');
+    if (!stats.isFile() || stats.size > MAX_TEXT_FILE_BYTES) throw new Error('Unsupported SSH config file; edit manually');
+    return { contents: fs.readFileSync(file, 'utf8'), mode: stats.mode & 0o777 };
+}
+
+/**
+ * Add basic Host blocks for aliases that do not exist yet.
+ *
+ * New blocks are placed at the top of the file: OpenSSH uses the first value it finds,
+ * so blocks placed after a `Host *` section would inherit its User or Port instead of
+ * their own. If the file begins with global directives, a `Host *` line is inserted
+ * after the new blocks so those directives keep applying to every host.
+ *
+ * @param {string} configFile
+ * @param {Record<string, object>} targets alias -> { hostname, user?, port? }
+ * @param {string[]} existingAliases aliases that must never be overwritten
+ * @returns {number} the number of blocks added
+ */
+function addHostBlocks(configFile, targets, existingAliases) {
+    const missing = Object.entries(targets).filter(([alias]) => !existingAliases.includes(alias));
+    if (!missing.length) return 0;
+    for (const [alias] of missing) {
+        if (!isValidHostAlias(alias)) throw new Error('Invalid SSH alias');
+    }
+
+    fs.mkdirSync(path.dirname(configFile), { recursive: true, mode: 0o700 });
+    const existing = readEditableConfig(configFile);
+    const original = existing?.contents ?? '';
+    const newline = original.includes('\r\n') ? '\r\n' : '\n';
+
+    const blocks = missing.map(([alias, target]) => formatHostBlock(alias, normalizeConnectionTarget(target), newline));
+    let updated = blocks.join(newline);
+    if (startsWithGlobalDirectives(original)) updated += newline + 'Host *' + newline;
+    else if (original) updated += newline;
+    updated += original;
+
+    if (original) writeBackup(configFile, original);
+    replaceFileAtomically(configFile, updated, {
+        mode: existing?.mode ?? DEFAULT_FILE_MODE,
+        expectedContents: original,
+    });
+    return missing.length;
+}
+
+/**
+ * Locate the single standalone `Host <alias>` block in the main configuration.
+ *
+ * Throws when the block cannot be edited unambiguously: when the file uses Include,
+ * when the alias shares a Host line with other patterns, or when it appears more than once.
+ *
+ * @returns {{ contents: string, lines: string[], start: number, end: number, mode: number }}
+ *   `lines` keep their line endings; the block spans `lines[start]` up to, not including, `lines[end]`.
+ */
+function findStandaloneHostBlock(configFile, alias) {
+    if (!isValidHostAlias(alias)) throw new Error('Invalid SSH alias');
+    const existing = readEditableConfig(configFile);
+    if (!existing) throw new Error('SSH configuration file not found');
+
+    const lines = existing.contents.match(/[^\n]*\n|[^\n]+$/g) || [];
+    const matches = [];
+    let start = -1;
+    let end = lines.length;
+
+    for (let index = 0; index < lines.length; index++) {
+        const directive = lines[index].match(/^\s*([a-z]+)(?:\s*=\s*|\s+)(.*?)\s*$/i);
+        if (!directive) continue;
+        const keyword = directive[1].toLowerCase();
+        if (keyword === 'include') {
+            throw new Error('SSH config contains Include directives; edit the connection manually to avoid changing shared rules');
+        }
+        if (keyword !== 'host' && keyword !== 'match') continue;
+        if (start >= 0 && end === lines.length) end = index;
+        if (keyword !== 'host') continue;
+
+        const patterns = directive[2].split('#')[0].trim().split(/\s+/).map((pattern) => pattern.replace(/^['"]|['"]$/g, ''));
+        if (!patterns.some((pattern) => pattern.toLowerCase() === alias.toLowerCase())) continue;
+        if (patterns.length !== 1 || patterns[0] !== alias) {
+            throw new Error('Shared or ambiguous Host block; edit manually');
+        }
+        matches.push(index);
+        if (start < 0) start = index;
+    }
+
+    if (matches.length !== 1) {
+        throw new Error('Expected exactly one standalone Host block in the main SSH config; edit manually');
+    }
+    return { contents: existing.contents, lines, start, end, mode: existing.mode };
+}
+
+/**
+ * Replace the HostName, User and Port of a standalone Host block, or remove the block.
+ * All other directives in the block (IdentityFile, ProxyJump, comments, ...) are kept.
+ *
+ * @param {string} configFile
+ * @param {string} alias
+ * @param {{ hostname: string, user?: string, port?: number } | null} target null removes the block
+ * @returns {string} path of the backup of the previous file
+ */
+function changeHostBlock(configFile, alias, target) {
+    const block = findStandaloneHostBlock(configFile, alias);
+    const newline = block.contents.includes('\r\n') ? '\r\n' : '\n';
+
+    let replacement = [];
+    if (target !== null) {
+        const normalized = normalizeConnectionTarget(target);
+        const header = block.lines[block.start].replace(/\r?\n$/, '') + newline;
+        const otherDirectives = block.lines
+            .slice(block.start + 1, block.end)
+            .filter((line) => !/^\s*(HostName|User|Port)(?:\s*=\s*|\s+)/i.test(line));
+        replacement = [header, ...formatManagedDirectives(normalized, newline), ...otherDirectives];
+    }
+
+    const updated = [
+        ...block.lines.slice(0, block.start),
+        ...replacement,
+        ...block.lines.slice(block.end),
+    ].join('');
+
+    if (fs.readFileSync(configFile, 'utf8') !== block.contents) throw new Error('SSH configuration changed; retry');
+    const backup = writeBackup(configFile, block.contents);
+    replaceFileAtomically(configFile, updated, { mode: block.mode, expectedContents: block.contents });
+    return backup;
+}
+
+module.exports = { addHostBlocks, findStandaloneHostBlock, changeHostBlock, formatHostBlock };

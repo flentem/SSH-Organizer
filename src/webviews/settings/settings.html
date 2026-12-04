@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src {{cspSource}}; script-src 'nonce-{{nonce}}';">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="{{asset:settings/settings.css}}">
+</head>
+<body>
+    <header>
+        <span id="logo"></span>
+        <div>
+            <h1>SSH Organizer</h1>
+            <div class="muted">Settings &amp; management</div>
+        </div>
+    </header>
+    <div class="shell">
+        <nav id="nav" aria-label="Settings categories"></nav>
+        <main id="main"></main>
+    </div>
+
+    <script nonce="{{nonce}}" src="{{asset:shared/dom.js}}"></script>
+    <script nonce="{{nonce}}" src="{{asset:settings/settings.js}}"></script>
+</body>
+</html>

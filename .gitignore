@@ -1,0 +1,25 @@
+# Dependencies and build output
+node_modules/
+*.vsix
+dist/
+.vscode-test/
+
+# Test output
+screenshots/
+test-results/
+coverage/
+
+# Logs and local files
+*.log
+.env
+.env.*
+.DS_Store
+Thumbs.db
+
+# Never commit SSH material or organizer exports
+id_rsa*
+id_ed25519*
+*.pem
+*.key
+ssh-organizer-export*.json
+*.ssh-organizer-backup-*

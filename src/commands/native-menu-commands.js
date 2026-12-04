@@ -1,0 +1,40 @@
+'use strict';
+// Commands behind VS Code's native context menu on sidebar rows (`webview/context` in
+// package.json). VS Code passes the row's data-vscode-context; the sidebar resolves it.
+const { registerCommand } = require('./command-helpers');
+
+const NATIVE_ACTIONS = [
+    'openCurrent', 'open', 'addFolder', 'addGroup', 'move', 'favorite', 'rename',
+    'forgetHost', 'editHost', 'duplicateHost', 'deleteHost', 'removeFolder', 'deleteGroup',
+];
+
+/** Color submenu entries; null resets the color, 'custom' opens the HEX form. */
+const NATIVE_COLORS = {
+    blue: '#60a5fa',
+    green: '#4ade80',
+    yellow: '#facc15',
+    orange: '#fb923c',
+    red: '#f87171',
+    purple: '#c084fc',
+    pink: '#f472b6',
+    cyan: '#22d3ee',
+    gray: '#94a3b8',
+    inherit: null,
+    custom: 'custom',
+};
+
+/**
+ * @param {typeof import('vscode')} vscode
+ * @param {import('vscode').ExtensionContext} context
+ * @param {import('../webviews/sidebar/sidebar-view').SidebarViewProvider} sidebar
+ */
+function registerNativeMenuCommands(vscode, context, sidebar) {
+    for (const action of NATIVE_ACTIONS) {
+        registerCommand(vscode, context, 'native.' + action, (rowContext) => sidebar.runNativeMenuAction(action, rowContext));
+    }
+    for (const [name, color] of Object.entries(NATIVE_COLORS)) {
+        registerCommand(vscode, context, 'native.color.' + name, (rowContext) => sidebar.runNativeMenuAction('color', rowContext, color));
+    }
+}
+
+module.exports = { registerNativeMenuCommands, NATIVE_ACTIONS, NATIVE_COLORS };

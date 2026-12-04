@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="244 241 761 761">
+  <!-- The logo in a single color for VS Code's activity bar. VS Code uses only the shape
+       and paints it in the theme's icon color. -->
+  <g fill="#000">
+    <path d="M361 794H312a30 30 0 0 1-30-30V475c0-88 71-159 159-159h276a80 80 0 1 1-3 82H441a80 80 0 0 0-80 80Z"/>
+    <path d="M456 507a31 31 0 0 1 44-5l105 88a32 32 0 0 1 2 48l-104 97a31 31 0 0 1-44-44l72-76-74-64a31 31 0 0 1-1-44Z"/>
+    <rect x="616" y="688" width="189" height="56" rx="22"/>
+    <path d="M850 457h57a60 60 0 0 1 60 60v272c0 79-64 143-143 143H485a80 80 0 1 1 7-85h326a63 63 0 0 0 63-63V558a24 24 0 0 0-24-24h-7Z"/>
+  </g>
+</svg>

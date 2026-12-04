@@ -1,0 +1,209 @@
+'use strict';
+// Extension-host side of the sidebar Webview.
+//
+// The Webview only ever refers to rows by their id. Every incoming message is checked
+// against the rows that were last rendered and the actions each row type allows, so a
+// compromised or buggy Webview cannot trigger arbitrary commands or act on unknown hosts.
+const { buildSidebarRows, nodeId } = require('../../organization/tree');
+const { renderWebviewHtml, webviewOptions } = require('../shared/webview-html');
+const {
+    ROW_ACTIONS,
+    ROW_FORM_ACTIONS,
+    TOOLBAR_FORM_ACTIONS,
+    TOOLBAR_ACTIONS,
+    rowSupportsAction,
+} = require('./row-actions');
+
+const VIEW_ID = 'sshOrganizer';
+const MAX_SEARCH_LENGTH = 200;
+
+/**
+ * @typedef {object} SidebarHandlers
+ * @property {(action: string, node?: object) => Promise<unknown>} runAction run an `sshOrganizer.<action>` command
+ * @property {(action: string, node: object | undefined, value: unknown) => Promise<void>} submitForm
+ * @property {(alias: string, target: object | null) => Promise<string | undefined>} moveHost returns a created group id
+ */
+
+class SidebarViewProvider {
+    /**
+     * @param {typeof import('vscode')} vscode
+     * @param {import('../../app').OrganizerApp} app
+     * @param {SidebarHandlers} handlers
+     */
+    constructor(vscode, app, handlers) {
+        this.vscode = vscode;
+        this.app = app;
+        this.handlers = handlers;
+        /** @type {import('vscode').WebviewView | undefined} */
+        this.view = undefined;
+        /** Rows of the last render, by id. */
+        this.nodesById = new Map();
+    }
+
+    /** Called by VS Code when the view becomes visible. */
+    resolveWebviewView(webviewView) {
+        this.view = webviewView;
+        webviewView.webview.options = webviewOptions(this.vscode);
+        webviewView.webview.html = renderWebviewHtml(webviewView.webview, this.vscode, 'sidebar/sidebar.html');
+        webviewView.webview.onDidReceiveMessage((message) => this.handleMessage(message));
+        webviewView.onDidDispose(() => {
+            if (this.view === webviewView) this.view = undefined;
+        });
+        this.render();
+    }
+
+    post(message) {
+        return this.view?.webview.postMessage(message);
+    }
+
+    /** Rebuild the rows and send them to the Webview. */
+    render() {
+        if (!this.view) return;
+        const preferences = this.app.store.readPreferences();
+        const { rows, nodesById } = buildSidebarRows({
+            organizer: this.app.store.readOrganizer(),
+            catalog: this.app.catalog(),
+            filter: this.app.searchText,
+            preferences,
+        });
+        this.nodesById = nodesById;
+        this.post({
+            type: 'data',
+            rows,
+            rowActions: ROW_ACTIONS,
+            status: this.app.statusDetail(),
+            settings: this.app.webviewState(),
+        });
+    }
+
+    /** Open the "Add SSH host" form. */
+    showNewHostForm() {
+        this.post({ type: 'newHost' });
+    }
+
+    focusSearch() {
+        this.post({ type: 'focus' });
+    }
+
+    clearSearch() {
+        this.app.searchText = '';
+        this.post({ type: 'query', q: '' });
+        this.render();
+    }
+
+    /**
+     * Handle a command from VS Code's native context menu on a row.
+     * @param {string} action
+     * @param {object} context the `data-vscode-context` of the row, supplied by VS Code
+     * @param {string | null} [colorValue] for color commands
+     */
+    async runNativeMenuAction(action, context, colorValue) {
+        const fromThisView = this.view
+            && context?.webview === VIEW_ID
+            && context.webviewSection === 'sshOrganizerRow'
+            && typeof context.sshOrganizerNode === 'string';
+        if (!fromThisView) return;
+        const node = this.nodesById.get(context.sshOrganizerNode);
+        if (!node || context.sshOrganizerKind !== node.type || !rowSupportsAction(node, action)) return;
+
+        if (action === 'color' && colorValue !== 'custom') {
+            await this.handlers.submitForm('color', node, colorValue);
+            return;
+        }
+        if (ROW_FORM_ACTIONS.includes(action)) {
+            await this.post({ type: 'openForm', action, id: context.sshOrganizerNode });
+            return;
+        }
+        await this.handlers.runAction(action, node);
+    }
+
+    handleMessage(message) {
+        if (!message || typeof message !== 'object') return;
+        switch (message.type) {
+            case 'ready':
+                this.render();
+                break;
+            case 'search':
+                if (typeof message.q !== 'string') return;
+                this.app.searchText = message.q.slice(0, MAX_SEARCH_LENGTH).toLowerCase();
+                this.render();
+                break;
+            case 'action':
+                this.handleAction(message);
+                break;
+            case 'form':
+                this.handleForm(message);
+                break;
+            case 'move':
+                this.handleMove(message);
+                break;
+            default:
+                break;
+        }
+    }
+
+    handleAction({ action, id }) {
+        const forRow = id !== undefined && id !== null;
+        if (!forRow) {
+            if (!TOOLBAR_ACTIONS.includes(action)) return;
+            const running = Promise.resolve().then(() => this.handlers.runAction(action));
+            if (action === 'refresh') {
+                // The refresh button animates until the host answers, even after a failure.
+                const done = () => this.post({ type: 'refreshResult' });
+                running.then(done, done);
+            }
+            return;
+        }
+        const node = this.nodesById.get(id);
+        if (rowSupportsAction(node, action)) this.handlers.runAction(action, node);
+    }
+
+    handleForm({ action, id, value }) {
+        const forRow = id !== undefined && id !== null;
+        const node = forRow ? this.nodesById.get(id) : undefined;
+        const allowed = forRow
+            ? ROW_FORM_ACTIONS.includes(action) && rowSupportsAction(node, action)
+            : TOOLBAR_FORM_ACTIONS.includes(action);
+        if (!allowed) return;
+        Promise.resolve()
+            .then(() => this.handlers.submitForm(action, node, value))
+            .then(
+                () => this.post({ type: 'formResult', ok: true }),
+                (error) => this.post({ type: 'formResult', ok: false, error: error.message }),
+            );
+    }
+
+    /**
+     * A host was dropped. `destinationGroup` (null = top level) moves it; `target` set to
+     * another host's row id creates a new group containing both hosts.
+     */
+    handleMove(message) {
+        const source = this.nodesById.get(message.host);
+        if (source?.type !== 'host') return;
+
+        let target;
+        if (Object.hasOwn(message, 'destinationGroup')) {
+            const groupId = message.destinationGroup;
+            if (groupId !== null && (typeof groupId !== 'string' || !this.app.store.readOrganizer().groups.some((group) => group.id === groupId))) return;
+            target = groupId === null ? null : { type: 'group', id: groupId };
+        } else if (message.target === null) {
+            target = null;
+        } else {
+            const targetNode = this.nodesById.get(message.target);
+            if (targetNode?.type === 'host') target = { type: 'host', host: targetNode.host };
+            else if (targetNode?.type === 'group') target = { type: 'group', id: targetNode.id };
+            else return;
+        }
+
+        Promise.resolve()
+            .then(() => this.handlers.moveHost(source.host, target))
+            .then(
+                (createdGroupId) => {
+                    if (createdGroupId) this.post({ type: 'revealGroup', key: nodeId({ type: 'group', id: createdGroupId }) });
+                },
+                (error) => this.post({ type: 'formResult', ok: false, error: error.message }),
+            );
+    }
+}
+
+module.exports = { SidebarViewProvider, VIEW_ID };

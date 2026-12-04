@@ -1,0 +1,43 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+## [0.1.0]
+
+First public release.
+
+### Added
+- A sidebar listing the hosts in your SSH configuration, with nested groups, favorites, colors, display names, remote folders and search.
+- Drag and drop to group hosts and move them between group levels.
+- Add, edit, duplicate and delete simple `Host` blocks. Input is validated and the SSH configuration is backed up before every change.
+- Optional end-to-end encrypted synchronization through VS Code Settings Sync, a synced folder, WebDAV, a GitHub Gist, SFTP or S3-compatible storage.
+- Local backups, and import and export as JSON.
+
+### Coming from Private SSH Organizer
+
+SSH Organizer is the public continuation of Private SSH Organizer 0.4.4, which was distributed privately with the extension ID `local-private.private-ssh-organizer`.
+
+**Moving your data.** The extension ID is now `local-private.ssh-organizer`, so VS Code installs SSH Organizer as a separate extension. Move your data in one of two ways:
+- Point synchronization at the same storage with the same master key, then download the snapshot. Existing snapshots stay readable. This does not work with VS Code Settings Sync, whose data belongs to the old extension ID.
+- Run **Export Configuration** in the old extension, then **Import Configuration** in the new one.
+
+Afterwards, enter your storage credentials and master key again, then uninstall the old extension.
+
+**Fixed since 0.4.4:**
+- Changes made in two VS Code windows at the same time no longer overwrite each other.
+- A workspace setting can no longer redirect which SSH configuration file the extension writes to. Only the user setting `remote.SSH.configFile` is used.
+- Adding a host:
+  - no longer inserts a redundant `Host *` line;
+  - keeps the file's permissions and line endings;
+  - detects concurrent edits to the SSH configuration instead of overwriting them.
+- HTTPS requests no longer hang when the server drops the connection.
+- SFTP uploads remove their temporary remote file when an upload fails.
+- Resetting a host's organization also dissolves the automatic group it created.
+- WebDAV usernames containing `:` are rejected instead of producing invalid credentials.
+- Export overwrites an existing file only after confirmation, and creates it with private permissions.
+- Commands that need a row in the sidebar are no longer offered in the Command Palette.
+
+[Unreleased]: https://github.com/flentem/SSH-Organizer/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/flentem/SSH-Organizer/releases/tag/v0.1.0

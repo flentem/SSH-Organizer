@@ -1,0 +1,56 @@
+'use strict';
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { validateSnapshot, hashSnapshot } = require('../src/organization/snapshot');
+
+const snapshot = {
+    groups: [{ id: 'dev', name: 'Development', parent: null, color: '#4ade80' }],
+    hosts: {
+        example: { group: 'dev', favorite: true, folders: ['/srv/site'], folderColors: [{ path: '/srv/site', color: '#123456' }] },
+    },
+    targets: { example: { hostname: 'example.org', user: 'developer', port: 22 } },
+};
+const copy = () => JSON.parse(JSON.stringify(snapshot));
+
+test('validation keeps organizer metadata and strips unknown fields, including credential directives', () => {
+    const input = copy();
+    input.targets.example.IdentityFile = '/secret';
+    input.targets.example.ProxyCommand = 'evil';
+    input.hosts.example.password = 'secret';
+    input.hosts.example.folderColors[0].extra = 'x';
+    input.groups[0].script = 'x';
+    input.extra = 'secret';
+    assert.deepEqual(validateSnapshot(input), snapshot);
+});
+
+test('validation rejects malformed or dangerous snapshots', () => {
+    const cases = [
+        [{ ...copy(), groups: [{ id: 'a', name: 'A', parent: 'a' }] }, /hierarchy/],
+        [{ ...copy(), groups: [{ id: 'a', name: 'A', parent: 'b' }, { id: 'b', name: 'B', parent: 'a' }] }, /hierarchy/],
+        [{ ...copy(), groups: [{ id: 'a', name: 'A', parent: 'missing' }] }, /hierarchy/],
+        [{ ...copy(), groups: [{ id: 'a', name: 'A' }, { id: 'a', name: 'B' }] }, /Invalid group/],
+        [{ ...copy(), groups: [{ id: 'a', name: '' }] }, /Invalid group/],
+        [{ ...copy(), groups: [{ id: 'a', name: 'x\ny' }] }, /Invalid group/],
+        [{ ...copy(), hosts: JSON.parse('{"__proto__":{}}') }, /Invalid host/],
+        [{ ...copy(), hosts: { '-oProxyCommand=x': {} } }, /Invalid host/],
+        [{ ...copy(), hosts: { example: { group: 'missing' } } }, /Invalid host/],
+        [{ ...copy(), hosts: { example: { color: 'red; background:url(x)' } } }, /Invalid host/],
+        [{ ...copy(), hosts: { example: { folders: ['relative/path'] } } }, /Invalid host/],
+        [{ ...copy(), hosts: { example: { favorite: 'yes' } } }, /Invalid host/],
+        [{ ...copy(), targets: { example: { hostname: 'x\nProxyCommand evil' } } }, /Invalid SSH target/],
+        [{ ...copy(), targets: { example: { hostname: '-oProxyCommand=x' } } }, /Invalid SSH target/],
+        [{ ...copy(), targets: { example: { hostname: 'x', user: 'a b' } } }, /Invalid SSH target/],
+        [{ ...copy(), targets: { example: { hostname: 'x', port: 0 } } }, /Invalid SSH target/],
+        [{ ...copy(), targets: { 'bad alias': { hostname: 'x' } } }, /Invalid SSH target/],
+        [{ groups: {}, hosts: {}, targets: {} }, /Invalid sync data/],
+        [null, /Invalid sync data/],
+        [[], /Invalid sync data/],
+    ];
+    for (const [input, error] of cases) assert.throws(() => validateSnapshot(input), error, JSON.stringify(input));
+});
+
+test('hashes do not depend on key order', () => {
+    assert.equal(hashSnapshot({ b: 2, a: 1 }), hashSnapshot({ a: 1, b: 2 }));
+    assert.equal(hashSnapshot({ a: { y: 1, x: [1, 2] } }), hashSnapshot({ a: { x: [1, 2], y: 1 } }));
+    assert.notEqual(hashSnapshot({ a: [1, 2] }), hashSnapshot({ a: [2, 1] }));
+});

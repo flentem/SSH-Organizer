@@ -1,0 +1,174 @@
+'use strict';
+// Persistence of organizer data and preferences in VS Code's global extension state.
+//
+// The storage keys below are part of the extension's compatibility contract: renaming
+// one would make existing users lose their groups, colors or settings.
+//
+// Every read returns a fresh copy of the stored value. VS Code shares global state
+// between windows, so re-reading before each change prevents one window from
+// overwriting another window's edits with stale in-memory data.
+const { decodeRemoteAuthorityHost, isValidHostAlias } = require('../ssh/hosts');
+
+const STATE_KEYS = Object.freeze({
+    organizer: 'organizer',
+    remoteTargets: 'syncTargets',
+    preferences: 'uiPreferences',
+    dragSettings: 'dragSettings',
+    localBackup: 'syncBackup',
+    authorityMigrationBackup: 'authorityMigrationBackup',
+});
+
+const DEFAULT_PREFERENCES = Object.freeze({
+    icon: 'monitor',
+    density: 'compact',
+    animations: true,
+    defaultWindow: 'current',
+    favorites: true,
+    rememberFolders: true,
+    inheritColors: true,
+    expandGroups: true,
+    showTooltips: true,
+    showGuides: true,
+});
+
+const DEFAULT_DRAG_SETTINGS = Object.freeze({ grouping: true, dissolve: true });
+
+const PREFERENCE_CHOICES = Object.freeze({
+    icon: ['monitor', 'server', 'terminal'],
+    density: ['compact', 'comfortable'],
+    defaultWindow: ['current', 'new'],
+});
+const BOOLEAN_PREFERENCES = ['animations', 'favorites', 'rememberFolders', 'inheritColors', 'expandGroups', 'showTooltips', 'showGuides'];
+
+const clone = (value) => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
+
+/**
+ * Older versions could store hosts under Remote - SSH's hex-encoded authority instead of
+ * the alias. Merge such entries into the plain alias, combining their saved folders.
+ */
+function mergeEncodedHostKeys(hosts) {
+    const result = { ...hosts };
+    for (const key of Object.keys(hosts)) {
+        const alias = decodeRemoteAuthorityHost(key);
+        if (alias === key || !isValidHostAlias(alias)) continue;
+        const encodedEntry = result[key];
+        const plainEntry = result[alias] || {};
+        result[alias] = {
+            ...encodedEntry,
+            ...plainEntry,
+            folders: [...new Set([...(encodedEntry.folders || []), ...(plainEntry.folders || [])])],
+        };
+        delete result[key];
+    }
+    return result;
+}
+
+/** Validate preferences posted by the settings Webview and return only known keys. */
+function validatePreferences(value) {
+    const valid = value
+        && Object.entries(PREFERENCE_CHOICES).every(([key, choices]) => choices.includes(value[key]))
+        && BOOLEAN_PREFERENCES.every((key) => typeof value[key] === 'boolean');
+    if (!valid) throw new Error('Invalid preferences');
+    const result = {};
+    for (const key of [...Object.keys(PREFERENCE_CHOICES), ...BOOLEAN_PREFERENCES]) result[key] = value[key];
+    return result;
+}
+
+function validateDragSettings(value) {
+    if (typeof value?.grouping !== 'boolean' || typeof value?.dissolve !== 'boolean') throw new Error('Invalid drag settings');
+    return { grouping: value.grouping, dissolve: value.dissolve };
+}
+
+class OrganizerStore {
+    /** @param {import('vscode').Memento} globalState */
+    constructor(globalState) {
+        this.globalState = globalState;
+        /** Incremented on every local write; used to detect changes during long operations. */
+        this.revision = 0;
+    }
+
+    /** @returns {{ groups: object[], hosts: Record<string, object> }} */
+    readOrganizer() {
+        const stored = clone(this.globalState.get(STATE_KEYS.organizer)) || {};
+        return { groups: Array.isArray(stored.groups) ? stored.groups : [], hosts: stored.hosts || {} };
+    }
+
+    async writeOrganizer(organizer) {
+        this.revision++;
+        await this.globalState.update(STATE_KEYS.organizer, { groups: organizer.groups, hosts: organizer.hosts });
+    }
+
+    /**
+     * Apply `change` to freshly read organizer data and persist the result.
+     * @template T
+     * @param {(organizer: { groups: object[], hosts: object }) => T | Promise<T>} change
+     * @returns {Promise<T>}
+     */
+    async updateOrganizer(change) {
+        const organizer = this.readOrganizer();
+        const result = await change(organizer);
+        await this.writeOrganizer(organizer);
+        return result;
+    }
+
+    /** Connection details received from other computers, keyed by alias. */
+    readRemoteTargets() {
+        return clone(this.globalState.get(STATE_KEYS.remoteTargets)) || {};
+    }
+
+    async writeRemoteTargets(targets) {
+        this.revision++;
+        await this.globalState.update(STATE_KEYS.remoteTargets, targets);
+    }
+
+    async forgetRemoteTarget(alias) {
+        const targets = this.readRemoteTargets();
+        if (!Object.hasOwn(targets, alias)) return;
+        delete targets[alias];
+        await this.writeRemoteTargets(targets);
+    }
+
+    readPreferences() {
+        return { ...DEFAULT_PREFERENCES, ...this.globalState.get(STATE_KEYS.preferences, {}) };
+    }
+
+    async writePreferences(value) {
+        await this.globalState.update(STATE_KEYS.preferences, validatePreferences(value));
+    }
+
+    readDragSettings() {
+        return { ...DEFAULT_DRAG_SETTINGS, ...this.globalState.get(STATE_KEYS.dragSettings, {}) };
+    }
+
+    async writeDragSettings(value) {
+        await this.globalState.update(STATE_KEYS.dragSettings, validateDragSettings(value));
+    }
+
+    readLocalBackup() {
+        return clone(this.globalState.get(STATE_KEYS.localBackup));
+    }
+
+    async writeLocalBackup(snapshot) {
+        await this.globalState.update(STATE_KEYS.localBackup, clone(snapshot));
+    }
+
+    /** One-time migration of hex-encoded host keys; the previous data is kept as a backup. */
+    async migrateEncodedHostKeys() {
+        const organizer = this.readOrganizer();
+        const migrated = mergeEncodedHostKeys(organizer.hosts);
+        if (JSON.stringify(migrated) === JSON.stringify(organizer.hosts)) return;
+        await this.globalState.update(STATE_KEYS.authorityMigrationBackup, clone(organizer));
+        await this.writeOrganizer({ ...organizer, hosts: migrated });
+    }
+
+    /**
+     * Replace organizer data and synchronized targets with a validated snapshot.
+     * The caller is responsible for backing up the previous state first.
+     */
+    async replaceWithSnapshot(snapshot) {
+        await this.writeOrganizer({ groups: snapshot.groups, hosts: mergeEncodedHostKeys(snapshot.hosts) });
+        await this.writeRemoteTargets(snapshot.targets);
+    }
+}
+
+module.exports = { OrganizerStore, STATE_KEYS, DEFAULT_PREFERENCES, mergeEncodedHostKeys, validatePreferences, validateDragSettings };

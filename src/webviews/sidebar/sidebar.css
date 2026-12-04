@@ -1,0 +1,588 @@
+/* SSH Organizer sidebar.
+ * Colors come from VS Code theme variables, so the view follows every theme.
+ * Layout rule: nothing may change row heights or positions while dragging. */
+
+* {
+    box-sizing: border-box;
+}
+
+/* Override the default padding VS Code adds to Webview bodies. */
+html,
+body {
+    padding: 0 !important;
+    margin: 0 !important;
+    width: 100%;
+    overflow-x: hidden;
+}
+
+body {
+    color: var(--vscode-sideBar-foreground);
+    font: 13px var(--vscode-font-family);
+    background: var(--vscode-sideBar-background);
+}
+
+svg {
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+    vertical-align: middle;
+}
+
+button {
+    color: inherit;
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+    border-radius: 4px;
+    font: inherit;
+    padding: 3px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+button:hover {
+    background: var(--vscode-toolbar-hoverBackground);
+}
+
+button:focus-visible {
+    outline: 1px solid var(--vscode-focusBorder);
+}
+
+input {
+    background: transparent;
+    color: var(--vscode-input-foreground);
+    border: 0;
+    outline: 0;
+    width: 100%;
+    font: inherit;
+    min-width: 0;
+}
+
+input::placeholder {
+    color: var(--vscode-input-placeholderForeground);
+}
+
+.muted {
+    color: var(--vscode-descriptionForeground);
+}
+
+/* ---- Header: search bar and toolbar ---- */
+
+header {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    padding: 5px 5px 4px;
+    background: var(--vscode-sideBar-background);
+    border-bottom: 1px solid var(--vscode-sideBarSectionHeader-border, transparent);
+}
+
+.search {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 5px;
+    background: var(--vscode-input-background);
+    border: 1px solid var(--vscode-input-border, transparent);
+    border-radius: 4px;
+}
+
+.search:focus-within {
+    border-color: var(--vscode-focusBorder);
+}
+
+.status {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    margin-top: 4px;
+    color: var(--vscode-descriptionForeground);
+    font-size: 11px;
+}
+
+.status span {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.status button {
+    flex: none;
+    position: relative;
+    padding: 2px;
+    transition: color 160ms ease, background-color 160ms ease;
+}
+
+.status button:disabled {
+    cursor: default;
+}
+
+/* Synchronization states. Each state has its own icon as well as a color. */
+.status button[data-state=disabled],
+.status button[data-state=idle] {
+    color: var(--vscode-descriptionForeground, #858585);
+}
+
+.status button[data-state=success] {
+    color: var(--vscode-charts-green, #4ade80);
+}
+
+.status button[data-state=pending] {
+    color: var(--vscode-charts-yellow, #fbbf24);
+}
+
+.status button[data-state=ready],
+.status button[data-state=syncing] {
+    color: var(--vscode-charts-blue, #60a5fa);
+}
+
+.status button[data-state=error] {
+    color: var(--vscode-errorForeground, #f87171);
+}
+
+.status button[data-state=conflict] {
+    color: var(--vscode-charts-orange, #fb923c);
+}
+
+/* Small dot: local changes are pending while another state is shown. */
+.status button[data-pending=true]::after {
+    content: '';
+    position: absolute;
+    right: 0;
+    top: 0;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--vscode-charts-yellow, #fbbf24);
+    box-shadow: 0 0 0 1px var(--vscode-sideBar-background, #181818);
+}
+
+.status button[data-state=pending]::after,
+.status button[data-state=syncing]::after {
+    display: none;
+}
+
+.status button[data-state=syncing] svg .spin,
+#refresh.spinning svg {
+    transform-origin: 12px 12px;
+    animation: toolbarSpin 850ms linear infinite;
+}
+
+.status button[data-state=syncing] svg .spin {
+    transform-origin: 12px 13px;
+}
+
+@keyframes toolbarSpin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* ---- Connection list ---- */
+
+main {
+    min-height: calc(100vh - 95px);
+}
+
+.empty {
+    padding: 14px;
+    color: var(--vscode-descriptionForeground);
+}
+
+.row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    height: 25px;
+    gap: 4px;
+    padding-right: 2px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.row:hover {
+    background: var(--vscode-list-hoverBackground);
+}
+
+.row:focus {
+    outline: 1px solid var(--vscode-focusBorder);
+    outline-offset: -1px;
+}
+
+.chev {
+    width: 12px;
+    flex-shrink: 0;
+}
+
+.chev svg {
+    width: 12px;
+}
+
+.label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.group .label {
+    font-weight: 600;
+}
+
+.folder .label {
+    font-size: 12px;
+}
+
+/* Row buttons overlay the end of the row instead of shrinking it. */
+.actions {
+    display: none;
+    position: absolute;
+    right: 2px;
+    top: 1px;
+    background: var(--vscode-list-hoverBackground);
+}
+
+.row:hover .actions,
+.row:focus-within .actions {
+    display: flex;
+}
+
+.row:hover:has(.actions) .label,
+.row:focus-within:has(.actions) .label {
+    margin-right: 66px;
+}
+
+.actions button {
+    padding: 2px;
+}
+
+.comfortable .row {
+    height: 30px;
+}
+
+.comfortable .actions {
+    top: 4px;
+}
+
+/* ---- Context menus ---- */
+
+.menu {
+    position: fixed;
+    z-index: 4;
+    min-width: min(170px, 95vw);
+    max-width: 95vw;
+    max-height: calc(100vh - 8px);
+    overflow-y: auto;
+    padding: 4px;
+    background: var(--vscode-menu-background);
+    color: var(--vscode-menu-foreground);
+    border: 1px solid var(--vscode-menu-border, gray);
+    border-radius: 4px;
+    box-shadow: 0 4px 14px #0005;
+}
+
+/* Icons and labels are left-aligned in every menu. */
+.menu button {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 7px;
+    padding: 6px 9px;
+    text-align: left;
+    white-space: normal;
+}
+
+.menu button:hover {
+    background: var(--vscode-menu-selectionBackground);
+    color: var(--vscode-menu-selectionForeground);
+}
+
+.menu button svg {
+    width: 14px;
+    height: 14px;
+}
+
+.menu button .arrow {
+    margin-left: auto;
+}
+
+.menu button.danger {
+    color: var(--vscode-errorForeground, #f87171);
+    border-top: 1px solid var(--vscode-menu-separatorBackground, #8884);
+    margin-top: 4px;
+    padding-top: 8px;
+}
+
+.menu button.danger:hover {
+    color: var(--vscode-errorForeground, #f87171);
+    background: var(--vscode-list-hoverBackground, #ffffff12);
+}
+
+.sub {
+    z-index: 6;
+    max-height: 90vh;
+    overflow: auto;
+}
+
+/* Color swatch in the color submenu. */
+.dot {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    flex: none;
+    border: 1px solid #8885;
+}
+
+/* ---- Forms (shown on top of the list) ---- */
+
+.formbox {
+    position: fixed;
+    inset: 0;
+    z-index: 9;
+    padding: 10px;
+    overflow: auto;
+    background: var(--vscode-sideBar-background);
+}
+
+.formbox h3 {
+    margin: 8px 0 15px;
+    font-size: 14px;
+}
+
+.formbox label {
+    display: block;
+    margin: 12px 0 5px;
+}
+
+.formbox input,
+.formbox select {
+    width: 100%;
+    padding: 6px;
+    background: var(--vscode-input-background);
+    color: var(--vscode-input-foreground);
+    border: 1px solid var(--vscode-input-border, transparent);
+    outline: 1px solid transparent;
+    font: inherit;
+}
+
+.formbox input:focus,
+.formbox select:focus {
+    outline-color: var(--vscode-focusBorder);
+}
+
+.formbox p {
+    color: var(--vscode-descriptionForeground);
+    line-height: 1.5;
+}
+
+.formbox .hint {
+    font-size: 11px;
+    color: var(--vscode-descriptionForeground);
+    line-height: 1.5;
+}
+
+.formbox .error {
+    margin-top: 10px;
+    color: var(--vscode-errorForeground);
+    white-space: pre-wrap;
+}
+
+.formbox .error:empty {
+    display: none;
+}
+
+.formbox .footer {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 15px;
+}
+
+.formbox .footer button:disabled {
+    opacity: 0.6;
+}
+
+.formbox button.primary {
+    padding: 6px 12px;
+    background: var(--vscode-button-background);
+    color: var(--vscode-button-foreground);
+}
+
+/* ---- Drag and drop ---- */
+
+/* Dropping on empty space below the list moves a host to the top level. */
+.drop-root {
+    box-shadow: inset 3px 0 var(--vscode-focusBorder);
+}
+
+.dragging .row .actions {
+    display: none !important;
+}
+
+.dragging .row .label {
+    margin-right: 0 !important;
+}
+
+/* Explicit folder-plus target: the only way to group two hosts by dragging. */
+.group-drop-icon {
+    display: none;
+    position: absolute;
+    right: 3px;
+    top: 2px;
+    width: 27px;
+    height: 21px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 4px;
+    color: var(--vscode-charts-green, #4ade80);
+    background: var(--vscode-sideBar-background);
+    opacity: 0.85;
+    transition: background-color 100ms, opacity 100ms;
+}
+
+.comfortable .group-drop-icon {
+    top: 4px;
+}
+
+.dragging .row.group-eligible .group-drop-icon {
+    display: flex;
+    animation: dragAppear 100ms ease-out;
+}
+
+.dragging .row.group-eligible .label {
+    margin-right: 30px !important;
+}
+
+.group-drop-icon.active {
+    opacity: 1;
+    background: var(--vscode-list-activeSelectionBackground, #264663);
+    outline: 1px solid var(--vscode-charts-green, #4ade80);
+}
+
+.row.drop-group {
+    background: var(--vscode-list-hoverBackground);
+    outline: 1px solid var(--vscode-charts-green, #4ade80);
+    outline-offset: -1px;
+}
+
+.row.drop-join {
+    outline: 1px solid var(--vscode-focusBorder, #60a5fa);
+    outline-offset: -1px;
+}
+
+/* Indentation guide: a line with a small circle at the destination nesting level. */
+.row.drop-insert::after {
+    content: '';
+    position: absolute;
+    pointer-events: none;
+    left: var(--drop-indent, 2px);
+    right: 2px;
+    top: 0;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--vscode-focusBorder, #60a5fa);
+}
+
+.row.drop-insert.drop-bottom::after {
+    top: auto;
+    bottom: 0;
+}
+
+.row.drop-insert::before {
+    content: '';
+    position: absolute;
+    pointer-events: none;
+    left: var(--drop-indent, 2px);
+    top: -2px;
+    width: 5px;
+    height: 5px;
+    border: 1px solid var(--vscode-focusBorder, #60a5fa);
+    border-radius: 50%;
+    background: var(--vscode-sideBar-background);
+}
+
+.row.drop-insert.drop-bottom::before {
+    top: auto;
+    bottom: -2px;
+}
+
+.no-guides .row.drop-insert::after,
+.no-guides .row.drop-insert::before {
+    display: none;
+}
+
+/* Compact one-line tooltip describing the drop result; positioned inside the Webview by script. */
+.drag-tip {
+    position: fixed;
+    z-index: 8;
+    pointer-events: none;
+    width: max-content;
+    max-width: calc(100vw - 12px);
+    padding: 4px 7px;
+    border-radius: 4px;
+    background: var(--vscode-menu-background, #252526);
+    color: var(--vscode-menu-foreground, #ddd);
+    border: 1px solid var(--vscode-focusBorder, #60a5fa);
+    box-shadow: 0 2px 6px #0005;
+    font-size: 11px;
+    line-height: 1.35;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    animation: dragAppear 100ms ease-out;
+}
+
+.drag-tip[hidden] {
+    display: none;
+}
+
+.drag-tip.grouping {
+    border-color: var(--vscode-charts-green, #4ade80);
+}
+
+.drag-tip.nochange {
+    border-color: var(--vscode-descriptionForeground, #888);
+}
+
+@keyframes dragAppear {
+    from {
+        opacity: 0;
+    }
+
+    to {
+        opacity: 1;
+    }
+}
+
+/* ---- Reduced motion ---- */
+
+.no-animations .group-drop-icon,
+.no-animations .drag-tip {
+    animation: none;
+    transition: none;
+}
+
+.no-animations .status button,
+.no-animations .status button svg,
+.no-animations .status button svg .spin {
+    animation: none !important;
+    transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .group-drop-icon,
+    .drag-tip {
+        animation: none;
+        transition: none;
+    }
+
+    .status button,
+    .status button svg,
+    .status button svg .spin {
+        animation: none !important;
+        transition: none !important;
+    }
+}

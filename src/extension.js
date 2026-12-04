@@ -1,0 +1,155 @@
+'use strict';
+// Extension entry point: creates the services, Webviews and commands and connects them.
+//
+// Architecture overview (see docs/ARCHITECTURE.md for details):
+//   app.js                  shared state: organizer store, SSH configuration, sync status
+//   organization/           groups, hosts, snapshots and the sidebar tree (no VS Code API)
+//   ssh/                    reading and conservatively editing the OpenSSH configuration
+//   sync/                   encryption, synchronization engine and storage providers
+//   webviews/               sidebar view and settings editor (HTML, CSS and browser scripts)
+//   commands/               VS Code commands, grouped by area
+const vscode = require('vscode');
+const crypto = require('crypto');
+const { OrganizerApp } = require('./app');
+const { moveHost } = require('./organization/grouping');
+const { createSyncEngine } = require('./sync/engine');
+const { SyncController } = require('./sync/controller');
+const { SidebarViewProvider, VIEW_ID } = require('./webviews/sidebar/sidebar-view');
+const { SettingsPanel } = require('./webviews/settings/settings-panel');
+const { executeCommand } = require('./commands/command-helpers');
+const { createHostService, registerHostCommands } = require('./commands/host-commands');
+const { registerConnectionCommands, rememberCurrentFolder } = require('./commands/connection-commands');
+const { registerOrganizationCommands, createOrganizationFormHandlers, addExistingAlias } = require('./commands/organization-commands');
+const { registerSyncCommands } = require('./commands/sync-commands');
+const { registerNativeMenuCommands } = require('./commands/native-menu-commands');
+const { version } = require('../package.json');
+
+/** @param {import('vscode').ExtensionContext} context */
+function activate(context) {
+    const app = new OrganizerApp(vscode, context);
+    app.store.migrateEncodedHostKeys().catch(() => {});
+
+    const syncEngine = createSyncEngine(context, {
+        sshConfigFile: () => app.sshConfig.configFile(),
+        localSnapshot: () => app.localSnapshot(),
+        replaceLocal: (snapshot) => app.replaceLocal(snapshot),
+        reportStatus: (text, kind) => syncController.setStatus(text, kind),
+        confirm: (message, ...choices) => vscode.window.showWarningMessage(message, { modal: true }, ...choices),
+        saveInterval: (seconds) => app.saveSyncInterval(seconds),
+    });
+    const syncController = new SyncController({
+        engine: syncEngine,
+        onChange: () => app.notifyChanged(),
+        beforeRun: () => app.sshConfig.reload(),
+        showError: (message) => vscode.window.showErrorMessage('SSH Organizer: ' + message),
+        intervalSeconds: () => app.syncIntervalSeconds(),
+    });
+    app.syncEngine = syncEngine;
+    app.sync = syncController;
+
+    const hosts = createHostService(app);
+    const formHandlers = {
+        ...createOrganizationFormHandlers(app),
+        newHost: (node, value) => hosts.createHost(value),
+        editHost: (node, value) => hosts.editHost(node, value),
+        duplicateHost: (node, value) => hosts.duplicateHost(node, value),
+    };
+
+    const sidebar = new SidebarViewProvider(vscode, app, {
+        runAction: (action, node) => executeCommand(vscode, action, node),
+        submitForm: (action, node, value) => formHandlers[action](node, value),
+        moveHost: (alias, target) => moveHostByDrag(app, alias, target),
+    });
+
+    const settingsPanel = new SettingsPanel(vscode, {
+        getState: () => ({ ...app.webviewState(), version }),
+        getStatus: () => app.statusDetail(),
+        saveSync: (value) => saveSyncSettings(app, value),
+        testSync: (value) => testSyncSettings(app, value),
+        savePreferences: async (value) => {
+            await app.store.writePreferences(value);
+            app.notifyChanged();
+        },
+        saveDrag: async (value) => {
+            await app.store.writeDragSettings(value);
+            app.notifyChanged();
+        },
+        addHost: (alias) => addExistingAlias(app, alias),
+        runAction: (action) => executeCommand(vscode, action),
+    });
+
+    context.subscriptions.push(
+        settingsPanel,
+        syncController,
+        app.onDidChange(() => {
+            sidebar.render();
+            settingsPanel.update();
+        }),
+        vscode.window.registerWebviewViewProvider(VIEW_ID, sidebar),
+        vscode.workspace.onDidChangeConfiguration((event) => {
+            if (event.affectsConfiguration('sshOrganizer.sync.interval')) syncController.startTimer();
+            if (event.affectsConfiguration('remote.SSH.configFile')) app.reloadSshConfig();
+        }),
+    );
+
+    registerConnectionCommands(vscode, context, app, sidebar);
+    registerOrganizationCommands(vscode, context, app);
+    registerHostCommands(vscode, context, hosts, sidebar);
+    registerSyncCommands(vscode, context, app, settingsPanel);
+    registerNativeMenuCommands(vscode, context, sidebar);
+
+    app.reloadSshConfig();
+
+    syncEngine.removeLegacySettings().then(
+        () => {
+            syncController.startTimer();
+            if (syncEngine.currentProvider() !== 'local') syncController.run(false);
+            else syncController.setStatus('Local only');
+        },
+        (error) => syncController.setStatus('Settings cleanup failed — ' + error.message),
+    );
+
+    if (app.store.readPreferences().rememberFolders) {
+        rememberCurrentFolder(vscode, app).catch(() => {});
+    }
+}
+
+/**
+ * Apply a drop from the sidebar.
+ * @returns {Promise<string | undefined>} id of a newly created group to reveal
+ */
+async function moveHostByDrag(app, alias, target) {
+    if (!app.hasHost(alias)) return undefined;
+    const dragSettings = app.store.readDragSettings();
+    if (target?.type === 'host' && (!app.hasHost(target.host) || !dragSettings.grouping)) return undefined;
+    if (target?.type === 'group' && !app.store.readOrganizer().groups.some((group) => group.id === target.id)) return undefined;
+    const createdGroup = await app.updateOrganizer((organizer) => moveHost(organizer, alias, target, crypto.randomUUID, dragSettings.dissolve));
+    return app.store.readPreferences().expandGroups ? createdGroup || undefined : undefined;
+}
+
+/** Save synchronization settings, then synchronize once so problems surface immediately. */
+async function saveSyncSettings(app, value) {
+    await app.sync.exclusive(() => app.syncEngine.configure(value));
+    if (value?.provider === 'local') {
+        app.sync.setStatus('Local only');
+        return { message: 'Local-only mode enabled.' };
+    }
+    try {
+        await app.sync.run(true, true);
+        return { message: 'Settings saved. ' + app.sync.statusText };
+    } catch (error) {
+        throw new Error('Settings saved, but synchronization failed: ' + error.message);
+    }
+}
+
+/** Check settings without saving them. */
+async function testSyncSettings(app, value) {
+    await app.sync.exclusive(() => app.syncEngine.verify(value));
+    if (value.provider === 'local') return { message: 'Local-only mode needs no connection.' };
+    if (value.provider === 'vscode') return { message: 'Local Settings Sync snapshot checked. VS Code manages account sign-in and delivery.' };
+    return { message: 'Storage read and master key check passed. Write access has not been tested.' };
+}
+
+function deactivate() {}
+
+module.exports = { activate, deactivate };

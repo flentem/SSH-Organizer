@@ -1,0 +1,56 @@
+name: Bug report
+description: Something does not work as expected.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! **Do not include real hostnames, IP addresses, usernames, keys, tokens or your master key.** Replace them with values such as `web-01.example.com`.
+        Security problems: please report them privately, see SECURITY.md.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open SSH Organizer
+        2. Drag host `web-01` onto group `Production`
+        3. …
+    validations:
+      required: true
+  - type: input
+    id: extension-version
+    attributes:
+      label: SSH Organizer version
+    validations:
+      required: true
+  - type: input
+    id: vscode-version
+    attributes:
+      label: VS Code version (Help → About)
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options: [Windows, macOS, Linux]
+    validations:
+      required: true
+  - type: dropdown
+    id: provider
+    attributes:
+      label: Storage provider (if the problem is about synchronization)
+      options: [Not related to sync, Local only, VS Code Settings Sync, Synced folder, WebDAV, GitHub Gist, SFTP, S3 compatible]
+  - type: textarea
+    id: logs
+    attributes:
+      label: Error messages or logs
+      description: Error notifications, or output from Help → Toggle Developer Tools → Console. Remove personal information first.
+      render: text

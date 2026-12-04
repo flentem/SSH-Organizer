@@ -1,0 +1,19 @@
+# Only the extension code, media and documents are packaged.
+.github/**
+.vscode/**
+.vscode-test/**
+docs/**
+tests/**
+node_modules/**
+screenshots/**
+media/icon.svg
+.editorconfig
+.gitattributes
+.gitignore
+.nvmrc
+package-lock.json
+CONTRIBUTING.md
+CODE_OF_CONDUCT.md
+**/*.map
+**/*.vsix
+scripts/**

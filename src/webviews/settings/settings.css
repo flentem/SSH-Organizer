@@ -1,0 +1,385 @@
+/* SSH Organizer settings editor tab. Uses VS Code theme variables throughout. */
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    padding: 0;
+    color: var(--vscode-editor-foreground);
+    background: var(--vscode-editor-background);
+    font: var(--vscode-font-size, 13px) / 1.55 var(--vscode-font-family, system-ui);
+}
+
+h1 {
+    margin: 0;
+    font-size: 25px;
+    font-weight: 600;
+}
+
+h2 {
+    margin: 0 0 6px;
+    font-size: 21px;
+    font-weight: 600;
+}
+
+h3 {
+    margin: 0 0 12px;
+    font-size: 14px;
+}
+
+p {
+    margin: 0 0 12px;
+}
+
+svg {
+    width: 17px;
+    height: 17px;
+    flex-shrink: 0;
+}
+
+.muted {
+    color: var(--vscode-descriptionForeground);
+}
+
+/* ---- Page layout ---- */
+
+header {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 28px 32px 20px;
+    border-bottom: 1px solid var(--vscode-panel-border);
+}
+
+header svg {
+    width: 28px;
+    height: 28px;
+}
+
+.shell {
+    display: grid;
+    grid-template-columns: 215px minmax(0, 1fr);
+    min-height: calc(100vh - 100px);
+}
+
+nav {
+    padding: 20px 12px;
+    border-right: 1px solid var(--vscode-panel-border);
+}
+
+main {
+    min-width: 0;
+    max-width: 900px;
+    padding: 28px 36px;
+}
+
+.section {
+    padding: 20px 0;
+    border-bottom: 1px solid var(--vscode-panel-border);
+}
+
+.section:last-child {
+    border: 0;
+}
+
+/* ---- Buttons ---- */
+
+button {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 12px;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    color: var(--vscode-button-foreground);
+    background: var(--vscode-button-background);
+    font: inherit;
+    cursor: pointer;
+}
+
+button:hover {
+    background: var(--vscode-button-hoverBackground);
+}
+
+button:focus-visible,
+input:focus-visible {
+    outline: 1px solid var(--vscode-focusBorder);
+    outline-offset: 2px;
+}
+
+button:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+nav button {
+    width: 100%;
+    margin: 2px 0;
+    padding: 9px 12px;
+    text-align: left;
+    color: inherit;
+    background: transparent;
+}
+
+nav button:hover,
+.secondary:hover {
+    background: var(--vscode-list-hoverBackground);
+}
+
+nav button.active {
+    background: var(--vscode-list-activeSelectionBackground);
+    color: var(--vscode-list-activeSelectionForeground);
+}
+
+.secondary {
+    background: var(--vscode-button-secondaryBackground);
+    color: var(--vscode-button-secondaryForeground);
+}
+
+.danger {
+    color: var(--vscode-errorForeground);
+    background: transparent;
+    border-color: var(--vscode-panel-border);
+}
+
+.buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+/* ---- Form fields ---- */
+
+label {
+    display: block;
+    margin-bottom: 16px;
+    font-weight: 500;
+}
+
+select,
+input:not([type=checkbox]) {
+    display: block;
+    width: 100%;
+    max-width: 580px;
+    margin-top: 6px;
+    padding: 8px 10px;
+    border: 1px solid var(--vscode-input-border, transparent);
+    border-radius: 3px;
+    background: var(--vscode-input-background);
+    color: var(--vscode-input-foreground);
+    font: inherit;
+}
+
+input[type=checkbox] {
+    margin: 0 9px 0 0;
+    vertical-align: middle;
+}
+
+small {
+    display: block;
+    margin-top: 5px;
+    color: var(--vscode-descriptionForeground);
+    font-weight: 400;
+}
+
+/* ---- Content blocks ---- */
+
+.actionrow {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--vscode-panel-border);
+}
+
+.actionrow p {
+    margin: 0;
+}
+
+.actionrow button {
+    flex-shrink: 0;
+}
+
+.status {
+    margin-top: 12px;
+    color: var(--vscode-descriptionForeground);
+    overflow-wrap: anywhere;
+}
+
+.error {
+    color: var(--vscode-errorForeground);
+}
+
+.operation-feedback:not(:empty) {
+    max-width: 580px;
+    padding: 10px 12px;
+    border: 1px solid var(--vscode-panel-border);
+    border-radius: 4px;
+    background: var(--vscode-sideBar-background);
+    font-weight: 500;
+}
+
+.operation-feedback.error {
+    border-color: var(--vscode-errorForeground);
+}
+
+.stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 24px;
+}
+
+.stats strong {
+    display: block;
+    font-size: 23px;
+}
+
+.note {
+    margin: 12px 0;
+    padding: 8px 12px;
+    border-left: 3px solid var(--vscode-focusBorder);
+    background: var(--vscode-sideBar-background);
+}
+
+/* ---- Storage provider cards ---- */
+
+.provider-picker {
+    max-width: 740px;
+}
+
+.provider-label {
+    margin: 18px 0 10px;
+    color: var(--vscode-descriptionForeground);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.045em;
+    text-transform: uppercase;
+}
+
+.provider-grid {
+    display: grid;
+    gap: 10px;
+}
+
+.provider-grid.advanced {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.provider-card {
+    width: 100%;
+    min-width: 0;
+    gap: 12px;
+    padding: 15px 16px;
+    text-align: left;
+    color: var(--vscode-editor-foreground);
+    background: transparent;
+    border: 1px solid var(--vscode-panel-border, #777);
+    border-radius: 8px;
+    transition: background 0.15s, border-color 0.15s;
+}
+
+.provider-card:hover {
+    background: var(--vscode-list-hoverBackground);
+    border-color: var(--vscode-focusBorder);
+}
+
+.provider-card[aria-pressed=true] {
+    background: var(--vscode-list-inactiveSelectionBackground);
+    border-color: var(--vscode-focusBorder);
+}
+
+.provider-card > svg {
+    width: 22px;
+    height: 22px;
+}
+
+.provider-card[aria-pressed=true] > svg {
+    color: var(--vscode-textLink-foreground);
+}
+
+.provider-copy {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+    gap: 3px;
+}
+
+.provider-copy strong {
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.provider-description {
+    color: var(--vscode-descriptionForeground);
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+
+/* Radio-style indicator inside each card. */
+.provider-radio {
+    flex-shrink: 0;
+    width: 17px;
+    height: 17px;
+    border: 1px solid var(--vscode-descriptionForeground);
+    border-radius: 50%;
+}
+
+.provider-card[aria-pressed=true] .provider-radio {
+    border: 5px solid var(--vscode-focusBorder);
+    background: var(--vscode-editor-background);
+}
+
+.provider-fields {
+    margin-top: 24px;
+    padding-top: 20px;
+    border-top: 1px solid var(--vscode-panel-border);
+}
+
+/* ---- Responsive layout ---- */
+
+@media (max-width: 850px) {
+    .provider-grid.advanced {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 620px) {
+    header {
+        padding: 18px;
+    }
+
+    .shell {
+        grid-template-columns: 1fr;
+    }
+
+    nav {
+        display: flex;
+        flex-wrap: wrap;
+        padding: 8px;
+        border-right: 0;
+        border-bottom: 1px solid var(--vscode-panel-border);
+    }
+
+    nav button {
+        width: auto;
+    }
+
+    main {
+        padding: 20px;
+    }
+
+    .actionrow {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .provider-card {
+        transition: none;
+    }
+}
