@@ -176,8 +176,10 @@ test('sidebar Webview behaviour at 320px', { skip: skipReason }, async (t) => {
         const deleteButton = page.getByRole('button', { name: 'Delete host', exact: true });
         assert.equal(await deleteButton.isVisible(), true);
         assert.equal(await deleteButton.locator('svg').count(), 1);
+        // Newer Chromium versions report `justify-content: flex-start` as `flow-start`.
         const aligned = await page.locator('.menu button').evaluateAll((buttons) => buttons.every(
-            (button) => getComputedStyle(button).justifyContent === 'flex-start' && getComputedStyle(button).textAlign === 'left',
+            (button) => ['flex-start', 'flow-start', 'start'].includes(getComputedStyle(button).justifyContent)
+                && getComputedStyle(button).textAlign === 'left',
         ));
         assert.equal(aligned, true);
         const iconPositions = await page.locator('.menu button > svg:first-child').evaluateAll(
