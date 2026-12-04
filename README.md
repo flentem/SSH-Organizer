@@ -8,6 +8,8 @@
 
 SSH Organizer works with the SSH configuration you already have. Connections still go through Remote - SSH and your own SSH keys, and nothing is sent anywhere unless you turn on sync.
 
+![Searching hosts, dragging a host into a group and changing its color in the SSH Organizer sidebar](media/demo.gif)
+
 > **Preview:** this is an early release. Please [report problems](https://github.com/flentem/SSH-Organizer/issues) you run into.
 
 ## Features

@@ -7,6 +7,7 @@ tests/**
 node_modules/**
 screenshots/**
 media/icon.svg
+media/demo.gif
 .editorconfig
 .gitattributes
 .gitignore
