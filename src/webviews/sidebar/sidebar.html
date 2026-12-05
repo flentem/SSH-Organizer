@@ -22,7 +22,7 @@
             <button id="settings" title="Open SSH Organizer settings"></button>
         </div>
     </header>
-    <main id="list"></main>
+    <main id="list" role="tree" aria-label="SSH hosts"></main>
     <div id="dragTip" class="drag-tip" hidden></div>
 
     <script nonce="{{nonce}}" src="{{asset:shared/dom.js}}"></script>
@@ -30,6 +30,7 @@
     <script nonce="{{nonce}}" src="{{asset:sidebar/context-menu.js}}"></script>
     <script nonce="{{nonce}}" src="{{asset:sidebar/forms.js}}"></script>
     <script nonce="{{nonce}}" src="{{asset:sidebar/drag-and-drop.js}}"></script>
+    <script nonce="{{nonce}}" src="{{asset:sidebar/keyboard-navigation.js}}"></script>
     <script nonce="{{nonce}}" src="{{asset:sidebar/sidebar.js}}"></script>
 </body>
 </html>

@@ -151,3 +151,26 @@ test('settings sections save, clear secrets and report progress', { skip: skipRe
         assert.equal(await fitsHorizontally(page), true);
     });
 });
+
+test('logo, About page and the double-click preference', { skip: skipReason }, async () => {
+    await withSettingsPage({ width: 1000, height: 750 }, async (page) => {
+        await emit(page, { type: 'state', settings: { provider: 'local', interval: 300, version: '9.9.9' }, status: 'Local only' });
+        // The logo loads under the Content Security Policy.
+        const logoLoaded = (selector) => page.locator(selector).evaluate((image) => image.complete && image.naturalWidth > 0);
+        assert.equal(await logoLoaded('#logo'), true);
+
+        await page.getByRole('button', { name: 'About', exact: true }).click();
+        assert.equal(await logoLoaded('.about-logo'), true);
+        assert.match(await page.locator('.about-brand').innerText(), /SSH Organizer\s+Version 9\.9\.9 · by Flentem B\.V\./);
+        await page.getByRole('button', { name: 'Visit website' }).click();
+        assert.ok((await messages(page)).some((m) => m.type === 'action' && m.action === 'openWebsite'));
+        await emit(page, { type: 'result', ok: true, message: 'Action finished' });
+
+        await page.getByRole('button', { name: 'General', exact: true }).click();
+        const doubleClick = page.getByLabel('Double-click a host to connect');
+        assert.equal(await doubleClick.isChecked(), true);
+        await doubleClick.uncheck();
+        await page.getByRole('button', { name: 'Save preferences' }).click();
+        assert.ok((await messages(page)).some((m) => m.type === 'savePreferences' && m.value.doubleClickToConnect === false));
+    });
+});

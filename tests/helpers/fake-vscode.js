@@ -65,6 +65,7 @@ function createFakeVscode({ userSettings = {}, workspaceSettings = {}, workspace
     const shown = { errors: [], information: [], warnings: [] };
     const views = {};
     const panels = [];
+    const openedExternal = [];
 
     const configuration = (section) => ({
         get(key, defaultValue) {
@@ -84,6 +85,7 @@ function createFakeVscode({ userSettings = {}, workspaceSettings = {}, workspace
 
     const Uri = {
         file: (fsPath) => ({ scheme: 'file', fsPath, path: fsPath, toString: () => 'file://' + fsPath }),
+        parse: (value) => ({ scheme: value.split(':')[0], toString: () => value }),
         from: (components) => ({ ...components, toString: () => `${components.scheme}://${components.authority}${components.path}` }),
     };
 
@@ -135,6 +137,12 @@ function createFakeVscode({ userSettings = {}, workspaceSettings = {}, workspace
             executeCommand: async (name, ...args) => commands.get(name)?.(...args),
         },
         extensions: { getExtension: () => ({}) },
+        env: {
+            openExternal: async (uri) => {
+                openedExternal.push(uri.toString());
+                return true;
+            },
+        },
     };
 
     /** Resolve the sidebar view the way VS Code does when it becomes visible. */
@@ -145,7 +153,7 @@ function createFakeVscode({ userSettings = {}, workspaceSettings = {}, workspace
         return webview;
     }
 
-    return { vscode, commands, dialogs, shown, views, panels, showSidebar };
+    return { vscode, commands, dialogs, shown, views, panels, openedExternal, showSidebar };
 }
 
 /**

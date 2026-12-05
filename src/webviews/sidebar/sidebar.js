@@ -66,6 +66,22 @@
             draw();
         },
     });
+    const keyboard = sidebar.createKeyboardNavigation({
+        list,
+        state,
+        isBusy: () => menus.isOpen() || forms.isOpen() || dragAndDrop.isDragging(),
+        isFiltered: () => Boolean(searchInput.value),
+        redraw: () => {
+            persistViewState();
+            draw();
+        },
+        activate: (row) => {
+            if (row.type === 'host') connectWithDefaultWindow(row);
+            else toggleRow(row);
+        },
+        toggle: toggleRow,
+        openMenu: (event, row, element) => menus.openFromButton(event, row, element),
+    });
 
     function persistViewState() {
         vscode.setState({ expanded: [...state.expanded], q: searchInput.value });
@@ -126,19 +142,16 @@
         }
     }
 
-    function handleRowKey(event, row, element) {
-        if (event.target !== element) return;
-        if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault();
-            if (row.type === 'host') connectWithDefaultWindow(row);
-            else toggleRow(row);
-        }
-        if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) menus.openFromButton(event, row, element);
+    /** True unless the user turned off double-click to connect in the settings. */
+    function doubleClickConnects() {
+        return state.settings.preferences?.doubleClickToConnect !== false;
     }
 
-    function createRowElement(row, depth) {
+    function createRowElement(row, depth, path) {
         const element = createElement('div', 'row ' + row.type);
         element.rowData = row;
+        element.dataset.path = path;
+        element.setAttribute('role', 'treeitem');
         element.style.paddingLeft = ROW_BASE_PADDING + depth * ROW_INDENT + 'px';
         element.tabIndex = 0;
         element.title = row.description ? row.label + ' — ' + row.description : row.label;
@@ -153,17 +166,20 @@
         }
 
         const expanded = state.expanded.has(row.key) || Boolean(searchInput.value);
+        if (row.children.length) element.setAttribute('aria-expanded', String(expanded));
         const chevron = createElement('span', 'chev');
         if (row.children.length) chevron.append(sidebar.icon(expanded ? 'down' : 'right'));
         element.append(chevron, rowIcon(row), createElement('span', 'label', row.label));
         if (row.missing) element.append(createElement('span', 'muted', '↓'));
         element.append(rowButtons(row, element));
 
-        element.onclick = () => toggleRow(row);
-        element.ondblclick = () => {
-            if (row.type === 'host') connectWithDefaultWindow(row);
+        element.onclick = () => {
+            keyboard.select(element);
+            toggleRow(row);
         };
-        element.onkeydown = (event) => handleRowKey(event, row, element);
+        element.ondblclick = () => {
+            if (row.type === 'host' && doubleClickConnects()) connectWithDefaultWindow(row);
+        };
         element.oncontextmenu = (event) => menus.handleRowContextMenu(event, row);
 
         if (row.type === 'host') {
@@ -178,11 +194,12 @@
         return { element, expanded };
     }
 
-    function appendRow(row, depth) {
-        const { element, expanded } = createRowElement(row, depth);
+    function appendRow(row, depth, parentPath) {
+        const path = parentPath + '/' + row.key;
+        const { element, expanded } = createRowElement(row, depth, path);
         list.append(element);
         if (expanded) {
-            for (const child of row.children) appendRow(child, depth + 1);
+            for (const child of row.children) appendRow(child, depth + 1, path);
         }
     }
 
@@ -197,7 +214,8 @@
             list.append(createElement('div', 'empty', searchInput.value ? 'No matching hosts' : 'No SSH hosts found'));
             return;
         }
-        for (const row of state.rows) appendRow(row, 0);
+        for (const row of state.rows) appendRow(row, 0, '');
+        keyboard.restoreSelection();
     }
 
     function renderSyncStatus(statusText) {

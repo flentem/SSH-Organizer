@@ -164,14 +164,16 @@ header {
     display: none;
 }
 
-.status button[data-state=syncing] svg .spin,
-#refresh.spinning svg {
-    transform-origin: 12px 12px;
+/* Inside the icon, 12px 13px is the center of the arrows in the 24 x 24 drawing. */
+.status button[data-state=syncing] svg .spin {
+    transform-origin: 12px 13px;
     animation: toolbarSpin 850ms linear infinite;
 }
 
-.status button[data-state=syncing] svg .spin {
-    transform-origin: 12px 13px;
+/* The whole refresh icon spins around its own center, whatever size it is shown at. */
+#refresh.spinning svg {
+    transform-origin: center;
+    animation: toolbarSpin 850ms linear infinite;
 }
 
 @keyframes toolbarSpin {
@@ -211,6 +213,17 @@ main {
     outline-offset: -1px;
 }
 
+/* The selected row, like the selection in VS Code's own trees. */
+.row.selected {
+    background: var(--vscode-list-inactiveSelectionBackground, #37373d);
+    color: var(--vscode-list-inactiveSelectionForeground, inherit);
+}
+
+.row.selected:focus {
+    background: var(--vscode-list-activeSelectionBackground, #04395e);
+    color: var(--vscode-list-activeSelectionForeground, inherit);
+}
+
 .chev {
     width: 12px;
     flex-shrink: 0;
@@ -241,7 +254,9 @@ main {
     position: absolute;
     right: 2px;
     top: 1px;
-    background: var(--vscode-list-hoverBackground);
+    /* Transparent, so the row's hover or selection color shows through. The label
+       makes room for the buttons (below), so no text runs underneath them. */
+    background: transparent;
 }
 
 .row:hover .actions,
@@ -567,7 +582,8 @@ main {
 
 .no-animations .status button,
 .no-animations .status button svg,
-.no-animations .status button svg .spin {
+.no-animations .status button svg .spin,
+.no-animations #refresh.spinning svg {
     animation: none !important;
     transition: none !important;
 }
@@ -581,7 +597,8 @@ main {
 
     .status button,
     .status button svg,
-    .status button svg .spin {
+    .status button svg .spin,
+    #refresh.spinning svg {
         animation: none !important;
         transition: none !important;
     }

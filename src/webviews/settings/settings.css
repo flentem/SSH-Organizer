@@ -53,9 +53,30 @@ header {
     border-bottom: 1px solid var(--vscode-panel-border);
 }
 
-header svg {
-    width: 28px;
-    height: 28px;
+#logo {
+    width: 32px;
+    height: 32px;
+    flex: none;
+}
+
+/* Logo, name and version at the top of the About page. */
+.about-brand {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    margin: 6px 0 22px;
+}
+
+.about-brand strong {
+    display: block;
+    font-size: 18px;
+    margin-bottom: 4px;
+}
+
+.about-logo {
+    width: 72px;
+    height: 72px;
+    flex: none;
 }
 
 .shell {

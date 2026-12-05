@@ -23,6 +23,7 @@ const DEFAULT_PREFERENCES = Object.freeze({
     density: 'compact',
     animations: true,
     defaultWindow: 'current',
+    doubleClickToConnect: true,
     favorites: true,
     rememberFolders: true,
     inheritColors: true,
@@ -38,7 +39,7 @@ const PREFERENCE_CHOICES = Object.freeze({
     density: ['compact', 'comfortable'],
     defaultWindow: ['current', 'new'],
 });
-const BOOLEAN_PREFERENCES = ['animations', 'favorites', 'rememberFolders', 'inheritColors', 'expandGroups', 'showTooltips', 'showGuides'];
+const BOOLEAN_PREFERENCES = ['animations', 'doubleClickToConnect', 'favorites', 'rememberFolders', 'inheritColors', 'expandGroups', 'showTooltips', 'showGuides'];
 
 const clone = (value) => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
 

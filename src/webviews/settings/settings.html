@@ -2,13 +2,13 @@
 <html lang="en">
 <head>
     <meta charset="utf-8">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src {{cspSource}}; script-src 'nonce-{{nonce}}';">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src {{cspSource}}; img-src {{cspSource}}; script-src 'nonce-{{nonce}}';">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <link rel="stylesheet" href="{{asset:settings/settings.css}}">
 </head>
 <body>
     <header>
-        <span id="logo"></span>
+        <img id="logo" src="{{asset:shared/logo.svg}}" alt="" width="32" height="32">
         <div>
             <h1>SSH Organizer</h1>
             <div class="muted">Settings &amp; management</div>
