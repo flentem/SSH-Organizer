@@ -68,6 +68,7 @@ function createFakeVscode({ userSettings = {}, workspaceSettings = {}, workspace
     const openedExternal = [];
     const terminals = [];
     const clipboard = { text: '' };
+    const quickPicks = [];
 
     const configuration = (section) => ({
         get(key, defaultValue) {
@@ -97,6 +98,7 @@ function createFakeVscode({ userSettings = {}, workspaceSettings = {}, workspace
             constructor(id) { this.id = id; }
         },
         ViewColumn: { One: 1 },
+        QuickPickItemKind: { Separator: -1, Default: 0 },
         ConfigurationTarget: { Global: 1 },
         workspace: {
             workspaceFolders,
@@ -115,6 +117,22 @@ function createFakeVscode({ userSettings = {}, workspaceSettings = {}, workspace
             showQuickPick: async () => dialogs.quickPicks.shift(),
             showSaveDialog: async () => dialogs.saveDialogs.shift(),
             showOpenDialog: async () => dialogs.openDialogs.shift(),
+            createQuickPick() {
+                const handlers = {};
+                const on = (name) => (handler) => { handlers[name] = handler; return { dispose() {} }; };
+                const quickPick = {
+                    items: [], selectedItems: [], visible: false, disposed: false,
+                    show() { this.visible = true; quickPicks.push(this); },
+                    hide() { this.visible = false; handlers.hide?.(); },
+                    dispose() { this.disposed = true; },
+                    onDidAccept: on('accept'), onDidTriggerItemButton: on('button'), onDidHide: on('hide'),
+                    /** Simulate choosing an item and pressing Enter. */
+                    accept(item) { this.selectedItems = [item]; handlers.accept?.(); },
+                    /** Simulate clicking one of an item's buttons. */
+                    triggerButton(item, button) { handlers.button?.({ item, button }); },
+                };
+                return quickPick;
+            },
             createTerminal(options) {
                 const terminal = { options, shown: false, show() { this.shown = true; } };
                 terminals.push(terminal);
@@ -168,7 +186,7 @@ function createFakeVscode({ userSettings = {}, workspaceSettings = {}, workspace
         return webview;
     }
 
-    return { vscode, commands, dialogs, shown, views, panels, openedExternal, terminals, clipboard, showSidebar };
+    return { vscode, commands, dialogs, shown, views, panels, openedExternal, terminals, clipboard, quickPicks, showSidebar };
 }
 
 /**

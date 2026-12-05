@@ -16,6 +16,7 @@ SSH Organizer works with the SSH configuration you already have. Connections sti
 
 ## Features
 
+- **Quick Connect.** Press `Ctrl+Alt+S` (macOS: `Ctrl+Cmd+S`), type a few letters of a host, group or folder, and press Enter.
 - **All your hosts in one place.** Your hosts from `~/.ssh/config` appear in the sidebar automatically. Search them by name, address or folder.
 - **Groups and favorites.** Put hosts into groups and subgroups, for example per customer, project or environment. Pin the ones you use most.
 - **Recent hosts.** The hosts you connected to last are always one click away.
@@ -35,6 +36,7 @@ SSH Organizer works with the SSH configuration you already have. Connections sti
 2. Click the **SSH Organizer** icon in the activity bar. Your hosts appear in the list.
 3. **Double-click a host** (or select it and press Enter) to connect. **Right-click** for more options: connect in a new window, add a folder, rename, change the color, edit or delete.
 4. Use the buttons at the top to add a host, create a group, sync, refresh or open the settings.
+5. Anywhere in VS Code, press `Ctrl+Alt+S` (macOS: `Ctrl+Cmd+S`) for **Quick Connect**. You can change the shortcut in **Keyboard Shortcuts**.
 
 ### Adding a host
 

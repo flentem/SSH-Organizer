@@ -390,3 +390,45 @@ test('copy actions put host details and folder paths on the clipboard', async ()
         }
     });
 });
+
+test('Quick Connect lists recent hosts first, then hosts by group with their folders', async () => {
+    await withTempDir(async (directory) => {
+        const config = path.join(directory, 'config');
+        fs.writeFileSync(config, 'Host web\n    HostName web.example.com\nHost db\n    HostName db.example.com\nHost mail\n');
+        const client = openWindow(config);
+        try {
+            await client.app.updateOrganizer((organizer) => {
+                organizer.groups.push({ id: 'g', name: 'Acme' });
+                organizer.hosts.web = { group: 'g', label: 'Web server', favorite: true, folders: ['/srv/site'] };
+                organizer.hosts.db = { group: 'g' };
+            });
+            await client.app.store.recordRecentHost('db');
+            await client.run('quickConnect');
+            const quickPick = client.quickPicks.at(-1);
+            const labels = quickPick.items.map((item) => item.label);
+            assert.deepEqual(labels, ['Recent', '$(vm) db', 'All hosts', '$(vm) mail', '$(vm) db', '$(star-full) Web server', '$(folder) /srv/site']);
+            assert.equal(quickPick.items[0].kind, -1);
+            assert.equal(quickPick.matchOnDetail, true);
+            const web = quickPick.items.find((item) => item.label === '$(star-full) Web server');
+            assert.equal(web.description, 'web · web.example.com');
+            assert.equal(web.detail, 'Acme');
+
+            // Enter connects in the current window by default; the terminal button opens a terminal.
+            const executed = [];
+            client.commands.set('vscode.newWindow', (options) => executed.push(options));
+            quickPick.accept(web);
+            await client.waitFor(() => executed.length === 1, 'connection');
+            assert.deepEqual(executed[0], { remoteAuthority: 'ssh-remote+web', reuseWindow: true });
+            assert.equal(quickPick.visible, false);
+
+            await client.run('quickConnect');
+            const second = client.quickPicks.at(-1);
+            const folder = second.items.find((item) => item.node?.type === 'folder');
+            second.triggerButton(folder, folder.buttons.find((button) => button.action === 'openTerminal'));
+            await client.waitFor(() => client.terminals.length === 1, 'terminal');
+            assert.equal(client.terminals[0].options.shellArgs.at(-1), `cd '/srv/site' && exec "$SHELL" -l`);
+        } finally {
+            client.dispose();
+        }
+    });
+});

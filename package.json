@@ -72,6 +72,12 @@
     },
     "commands": [
       {
+        "command": "sshOrganizer.quickConnect",
+        "title": "Quick Connect…",
+        "category": "SSH Organizer",
+        "icon": "$(remote)"
+      },
+      {
         "command": "sshOrganizer.open",
         "title": "Connect in New Window",
         "category": "SSH Organizer",
@@ -692,7 +698,14 @@
           "group": "1_copy@3"
         }
       ]
-    }
+    },
+    "keybindings": [
+      {
+        "command": "sshOrganizer.quickConnect",
+        "key": "ctrl+alt+s",
+        "mac": "ctrl+cmd+s"
+      }
+    ]
   },
   "scripts": {
     "test": "node --test \"tests/*.test.js\"",

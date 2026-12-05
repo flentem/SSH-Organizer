@@ -23,6 +23,7 @@ const { registerOrganizationCommands, createOrganizationFormHandlers, addExistin
 const { registerSyncCommands } = require('./commands/sync-commands');
 const { registerNativeMenuCommands } = require('./commands/native-menu-commands');
 const { registerCopyCommands } = require('./commands/copy-commands');
+const { registerQuickConnect } = require('./commands/quick-connect');
 const { hostAliasFromRemoteUri } = require('./ssh/hosts');
 const { version } = require('../package.json');
 
@@ -99,6 +100,7 @@ function activate(context) {
     registerHostCommands(vscode, context, hosts, sidebar);
     registerSyncCommands(vscode, context, app, settingsPanel);
     registerCopyCommands(vscode, context, app);
+    registerQuickConnect(vscode, context, app);
     registerNativeMenuCommands(vscode, context, sidebar);
 
     app.reloadSshConfig();
