@@ -16,6 +16,7 @@
         duplicateHost: 'Duplicate connection',
         notes: 'Notes and link',
         commands: 'Saved commands',
+        forwards: 'Port forwards',
     };
 
     /** Label of the single text field used by the simple forms. */
@@ -245,6 +246,16 @@
                     { key: 'name', label: 'Name', placeholder: 'Tail nginx errors' },
                     { key: 'command', label: 'Command', placeholder: 'sudo tail -f /var/log/nginx/error.log' },
                 ], 'Add command', 30);
+            }
+
+            if (action === 'forwards') {
+                form.append(createElement('p', 'hint', 'Reach a port on (or behind) this server from your computer, for example a database or an admin panel. The local port listens on this computer only. Synchronized, encrypted.'));
+                return addListEditor(node.forwards?.length ? node.forwards : [{ remoteHost: 'localhost' }], [
+                    { key: 'name', label: 'Name', placeholder: 'Database' },
+                    { key: 'localPort', label: 'Local port', placeholder: '5432', type: 'number' },
+                    { key: 'remoteHost', label: 'Remote host (seen from the server)', placeholder: 'localhost' },
+                    { key: 'remotePort', label: 'Remote port', placeholder: '5432', type: 'number' },
+                ], 'Add port forward', 20);
             }
 
             if (action === 'move') {

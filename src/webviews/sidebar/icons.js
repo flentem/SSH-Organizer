@@ -20,6 +20,7 @@
         more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
         add: '<path d="M3 6h7l2 3h9v11H3zM12 11v6m-3-3h6"/>',
         warning: '<path d="M12 3 2 20h20z"/><path d="M12 10v4m0 3v.5"/>',
+        plug: '<path d="M9 3v5m6-5v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/>',
         play: '<path d="M7 4v16l13-8z"/>',
         list: '<path d="M9 6h11M9 12h11M9 18h11M4 6h1m-1 6h1m-1 6h1"/>',
         note: '<path d="M5 3h10l4 4v14H5z"/><path d="M9 12h6m-6 4h4"/>',

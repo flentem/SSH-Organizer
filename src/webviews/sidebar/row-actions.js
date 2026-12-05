@@ -3,7 +3,7 @@
 // Webview), the native context menu routing and message validation.
 
 const ROW_ACTIONS = Object.freeze({
-    host: ['openCurrent', 'open', 'openTerminal', 'copyHostname', 'copyAlias', 'copySshCommand', 'openLink', 'runCommand', 'editHost', 'duplicateHost', 'notes', 'commands', 'addFolder', 'move', 'favorite', 'rename', 'color', 'forgetHost', 'deleteHost'],
+    host: ['openCurrent', 'open', 'openTerminal', 'copyHostname', 'copyAlias', 'copySshCommand', 'openLink', 'runCommand', 'startForward', 'editHost', 'duplicateHost', 'notes', 'commands', 'forwards', 'addFolder', 'move', 'favorite', 'rename', 'color', 'forgetHost', 'deleteHost'],
     folder: ['openCurrent', 'open', 'openTerminal', 'copyPath', 'color', 'removeFolder'],
     group: ['addGroup', 'rename', 'color', 'warning', 'deleteGroup'],
     recent: ['clearRecent'],
@@ -23,7 +23,7 @@ const BULK_ROW_ACTIONS = Object.freeze({
 const MAX_BULK_ROWS = 500;
 
 /** Row actions completed through a sidebar form; the form posts a `form` message. */
-const ROW_FORM_ACTIONS = Object.freeze(['addGroup', 'rename', 'addFolder', 'move', 'color', 'editHost', 'duplicateHost', 'notes', 'warning', 'commands', 'runCommand']);
+const ROW_FORM_ACTIONS = Object.freeze(['addGroup', 'rename', 'addFolder', 'move', 'color', 'editHost', 'duplicateHost', 'notes', 'warning', 'commands', 'runCommand', 'forwards', 'startForward']);
 
 /** Forms opened from the toolbar, not bound to a row. */
 const TOOLBAR_FORM_ACTIONS = Object.freeze(['addGroup', 'newHost']);

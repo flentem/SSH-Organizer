@@ -785,3 +785,41 @@ test('saved commands: edited in a form, synchronized, run in a terminal from the
         }
     });
 });
+
+test('port forwards: saved by form and started in a terminal, with a browser shortcut', async () => {
+    await withTempDir(async (directory) => {
+        const config = path.join(directory, 'config');
+        fs.writeFileSync(config, 'Host db\n    HostName db.example.com\n');
+        const client = openWindow(config);
+        const dbRow = JSON.stringify(['host', 'db', '']);
+        try {
+            await client.submitForm('forwards', dbRow, [
+                { name: 'Database', localPort: '15432', remoteHost: '', remotePort: '5432' },
+                { name: '', localPort: '', remoteHost: 'localhost', remotePort: '' },
+                { name: 'Admin', localPort: '8443', remoteHost: '10.0.0.5', remotePort: '443' },
+            ]);
+            assert.deepEqual(client.organizer().hosts.db.forwards, [
+                { name: 'Database', localPort: 15432, remoteHost: 'localhost', remotePort: 5432 },
+                { name: 'Admin', localPort: 8443, remoteHost: '10.0.0.5', remotePort: 443 },
+            ]);
+            assert.equal(client.app.localSnapshot().hosts.db.forwards.length, 2);
+            await assert.rejects(client.submitForm('forwards', dbRow, [{ name: 'Bad', localPort: '99999', remoteHost: 'x', remotePort: '1' }]), /65535/);
+            await assert.rejects(client.submitForm('forwards', dbRow, [{ name: '', localPort: '1', remoteHost: 'x', remotePort: '1' }]), /name/);
+
+            await client.submitForm('startForward', dbRow, 1);
+            await client.waitFor(() => client.terminals.length === 1, 'terminal');
+            assert.equal(client.terminals[0].options.name, 'Forward: Admin (localhost:8443)');
+            assert.deepEqual(client.terminals[0].options.shellArgs.slice(-5), ['-o', 'ExitOnForwardFailure=yes', '-L', '127.0.0.1:8443:10.0.0.5:443', 'db']);
+            await client.waitFor(() => client.shown.information.some((message) => /Forwarding localhost:8443 → 10\.0\.0\.5:443 through db/.test(message)), 'notice');
+
+            client.dialogs.quickPicks.push((items) => {
+                assert.deepEqual(items.map((item) => item.detail), ['localhost:15432 → localhost:5432', 'localhost:8443 → 10.0.0.5:443']);
+                return items[0];
+            });
+            await client.run('startForward');
+            assert.equal(client.terminals.length, 2);
+        } finally {
+            client.dispose();
+        }
+    });
+});

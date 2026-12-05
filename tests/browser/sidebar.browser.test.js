@@ -412,6 +412,26 @@ test('sidebar Webview behaviour at 320px', { skip: skipReason }, async (t) => {
         await emit(page, { type: 'formResult', ok: true });
     });
 
+    await t.test('port forwards: four fields per entry and a start submenu', async () => {
+        await sendRows([{ ...host('db'), forwards: [{ name: 'Database', localPort: 15432, remoteHost: 'localhost', remotePort: 5432 }] }]);
+        await page.locator('.row.host').click({ button: 'right' });
+        await page.getByRole('button', { name: 'Start port forward' }).click();
+        await clearMessages();
+        await page.locator('.menu.sub button', { hasText: 'Database (15432)' }).click();
+        assert.deepEqual((await messages()).filter((m) => m.type === 'form'), [{ type: 'form', action: 'startForward', id: 'db', value: 0 }]);
+        await emit(page, { type: 'formResult', ok: true });
+
+        await page.locator('.row.host').click({ button: 'right' });
+        await page.getByRole('button', { name: 'Port forwards' }).click();
+        assert.equal(await page.locator('.list-card input').count(), 4);
+        assert.equal(await page.locator('.list-card').getByText('Local port').locator('input').inputValue(), '15432');
+        await clearMessages();
+        await page.getByRole('button', { name: 'Save', exact: true }).click();
+        assert.deepEqual((await messages()).find((m) => m.type === 'form').value,
+            [{ name: 'Database', localPort: '15432', remoteHost: 'localhost', remotePort: '5432' }]);
+        await emit(page, { type: 'formResult', ok: true });
+    });
+
     await t.test('typing selects matching rows, like a file explorer', async () => {
         const folder = { id: 'f', key: 'f', type: 'folder', label: '/srv/shop.example.com', children: [] };
         const web = { ...host('web-01', 'acme'), children: [folder] };

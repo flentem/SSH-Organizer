@@ -188,6 +188,7 @@
                 sshOrganizerNode: row.id,
                 sshOrganizerHasLink: Boolean(row.link),
                 sshOrganizerHasCommands: Boolean(row.commands?.length),
+                sshOrganizerHasForwards: Boolean(row.forwards?.length),
                 preventDefaultContextMenuItems: true,
             }));
         }

@@ -29,6 +29,7 @@ const { registerQuickConnect } = require('./commands/quick-connect');
 const { createBulkActionHandler } = require('./commands/bulk-actions');
 const { registerImportCommands } = require('./commands/import-commands');
 const { registerSavedCommands } = require('./commands/saved-commands');
+const { registerPortForwards } = require('./commands/port-forwards');
 const { hostAliasFromRemoteUri, isValidIdentityFile } = require('./ssh/hosts');
 const { createConnectionWarning } = require('./connection-warning');
 const { warnAboutLegacyExtensions } = require('./legacy-extensions');
@@ -63,6 +64,7 @@ function activate(context) {
     const formHandlers = {
         ...createOrganizationFormHandlers(app),
         ...registerSavedCommands(vscode, context, app),
+        ...registerPortForwards(vscode, context, app),
         newHost: (node, value) => hosts.createHost(value),
         editHost: (node, value) => hosts.editHost(node, value),
         duplicateHost: (node, value) => hosts.duplicateHost(node, value),

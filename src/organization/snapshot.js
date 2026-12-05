@@ -11,7 +11,7 @@
 // malformed data and rebuilds the snapshot from an allow-list of fields, so arbitrary
 // SSH directives, credentials or unexpected properties can never be carried along.
 const crypto = require('crypto');
-const { isValidHostAlias, normalizeConnectionTarget } = require('../ssh/hosts');
+const { isValidHostAlias, isValidHostname, normalizeConnectionTarget } = require('../ssh/hosts');
 const { isPlainObject, isSafeText, pickDefined } = require('../utils/validation');
 
 const LIMITS = Object.freeze({
@@ -29,13 +29,14 @@ const LIMITS = Object.freeze({
     commands: 30,
     commandNameLength: 80,
     commandLength: 1000,
+    forwards: 20,
 });
 
 const GROUP_FIELDS = ['id', 'name', 'parent', 'color', 'automatic', 'warning'];
 
 /** Connection warning levels of a group, shown in windows connected to its hosts. */
 const WARNING_LEVELS = ['caution', 'danger'];
-const HOST_FIELDS = ['group', 'color', 'favorite', 'label', 'folders', 'folderColors', 'note', 'link', 'commands'];
+const HOST_FIELDS = ['group', 'color', 'favorite', 'label', 'folders', 'folderColors', 'note', 'link', 'commands', 'forwards'];
 
 /** Hex colors, plus the theme color names written by early versions. */
 function isValidColor(color) {
@@ -74,6 +75,19 @@ function isValidCommandList(commands) {
             && isSafeText(entry.command, LIMITS.commandLength) && entry.command.trim() !== '');
 }
 
+const isValidPortNumber = (port) => Number.isInteger(port) && port >= 1 && port <= 65535;
+
+/** Saved port forwards: `[{ name, localPort, remoteHost, remotePort }]`. */
+function isValidForwardList(forwards) {
+    return Array.isArray(forwards)
+        && forwards.length <= LIMITS.forwards
+        && forwards.every((entry) => isPlainObject(entry)
+            && isSafeText(entry.name, LIMITS.commandNameLength) && entry.name.trim() !== ''
+            && isValidPortNumber(entry.localPort)
+            && isValidPortNumber(entry.remotePort)
+            && isValidHostname(entry.remoteHost));
+}
+
 function isOptional(value, check) {
     return value === undefined || check(value);
 }
@@ -108,7 +122,8 @@ function isValidHostMetadata(metadata, groupIds) {
         && isOptional(metadata.folderColors, isValidFolderColorList)
         && isOptional(metadata.note, isValidNote)
         && isOptional(metadata.link, isValidLink)
-        && isOptional(metadata.commands, isValidCommandList);
+        && isOptional(metadata.commands, isValidCommandList)
+        && isOptional(metadata.forwards, isValidForwardList);
 }
 
 function isValidSnapshotAlias(alias) {
@@ -159,6 +174,9 @@ function validateSnapshot(data) {
         if (metadata.commands) {
             hosts[alias].commands = metadata.commands.map((entry) => pickDefined(entry, ['name', 'command']));
         }
+        if (metadata.forwards) {
+            hosts[alias].forwards = metadata.forwards.map((entry) => pickDefined(entry, ['name', 'localPort', 'remoteHost', 'remotePort']));
+        }
         if (metadata.folderColors) {
             hosts[alias].folderColors = metadata.folderColors.map((entry) => pickDefined(entry, ['path', 'color']));
         }
@@ -187,4 +205,4 @@ function hashSnapshot(value) {
     return crypto.createHash('sha256').update(JSON.stringify(canonicalize(value))).digest('hex');
 }
 
-module.exports = { LIMITS, WARNING_LEVELS, validateSnapshot, hashSnapshot, isValidColor, isValidRemoteFolder, isValidNote, isValidLink, isValidCommandList };
+module.exports = { LIMITS, WARNING_LEVELS, validateSnapshot, hashSnapshot, isValidColor, isValidRemoteFolder, isValidNote, isValidLink, isValidCommandList, isValidForwardList };

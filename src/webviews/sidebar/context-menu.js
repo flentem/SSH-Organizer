@@ -18,6 +18,8 @@
         notes: 'Notes and link',
         runCommand: 'Run command',
         commands: 'Saved commands',
+        startForward: 'Start port forward',
+        forwards: 'Port forwards',
         warning: 'Connection warning',
         editHost: 'Edit SSH connection',
         duplicateHost: 'Duplicate connection',
@@ -46,6 +48,8 @@
         notes: 'note',
         runCommand: 'play',
         commands: 'list',
+        startForward: 'plug',
+        forwards: 'plug',
         warning: 'warning',
         editHost: 'edit',
         duplicateHost: 'copy',
@@ -83,7 +87,7 @@
     const COPY_ACTIONS = ['copyHostname', 'copyAlias', 'copySshCommand', 'copyPath'];
 
     /** Actions that open a form in the sidebar instead of running directly. */
-    const FORM_ACTIONS = ['addGroup', 'rename', 'addFolder', 'move', 'editHost', 'duplicateHost', 'notes', 'commands'];
+    const FORM_ACTIONS = ['addGroup', 'rename', 'addFolder', 'move', 'editHost', 'duplicateHost', 'notes', 'commands', 'forwards'];
 
     const PALETTE = [
         ['Blue', '#60a5fa'],
@@ -193,6 +197,15 @@
             }));
         }
 
+        /** The host's saved port forwards; choosing one starts it in a terminal. */
+        function forwardItems(node) {
+            return (node.forwards || []).map((entry, index) => ({
+                label: entry.name + ' (' + entry.localPort + ')',
+                leading: sidebar.icon('plug'),
+                run: () => postForm('startForward', node, index),
+            }));
+        }
+
         function copyItems(node, actions) {
             return actions.map((action) => ({
                 label: ACTION_LABELS[action],
@@ -267,6 +280,7 @@
             if (action === 'color') return createSubmenuItem(ACTION_LABELS.color, ACTION_ICONS.color, () => colorItems(node));
             if (action === 'warning') return createSubmenuItem(ACTION_LABELS.warning, ACTION_ICONS.warning, () => warningItems(node));
             if (action === 'runCommand') return createSubmenuItem(ACTION_LABELS.runCommand, ACTION_ICONS.runCommand, () => commandItems(node));
+            if (action === 'startForward') return createSubmenuItem(ACTION_LABELS.startForward, ACTION_ICONS.startForward, () => forwardItems(node));
             const button = createElement('button');
             if (action === 'deleteHost') button.classList.add('danger');
             button.append(sidebar.icon(ACTION_ICONS[action]), document.createTextNode(ACTION_LABELS[action]));
@@ -330,9 +344,11 @@
             event.preventDefault();
             event.stopPropagation();
             close();
-            // "Open link" and "Run command" are only offered when the host has a link or commands.
+            // "Open link", "Run command" and "Start port forward" only appear when there is something to open, run or start.
             const actions = (state.rowActions[node.type] || [])
-                .filter((action) => (action !== 'openLink' || node.link) && (action !== 'runCommand' || node.commands?.length));
+                .filter((action) => (action !== 'openLink' || node.link)
+                    && (action !== 'runCommand' || node.commands?.length)
+                    && (action !== 'startForward' || node.forwards?.length));
             if (!actions.length) return;
             menu = createElement('div', 'menu');
             const copyActions = actions.filter((action) => COPY_ACTIONS.includes(action));

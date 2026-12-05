@@ -6,7 +6,7 @@
 // Only a remote folder is sent as a command line, and it is quoted for the remote shell.
 const os = require('os');
 const path = require('path');
-const { isValidHostAlias } = require('./hosts');
+const { isValidHostAlias, isValidHostname } = require('./hosts');
 const { expandHome } = require('./config-reader');
 const { isValidRemoteFolder } = require('../organization/snapshot');
 
@@ -30,16 +30,24 @@ function resolveSshExecutable(vscode) {
  * @param {string} options.alias SSH alias to connect to
  * @param {string} [options.folder] remote folder to change into
  * @param {string} [options.command] command to run first; the remote shell stays open afterwards
+ * @param {{ localPort: number, remoteHost: string, remotePort: number }} [options.forward] only forward a port
  * @param {string} [options.sshPath] the OpenSSH client, `ssh` by default
  * @param {string} [options.configFile] SSH configuration; passed with -F unless it is the default
  * @returns {{ shellPath: string, shellArgs: string[] }}
  */
-function buildSshTerminalCommand({ alias, folder, command, sshPath = 'ssh', configFile }) {
+function buildSshTerminalCommand({ alias, folder, command, forward, sshPath = 'ssh', configFile }) {
     if (!isValidHostAlias(alias)) throw new Error('Invalid SSH alias');
     const args = [];
     const defaultConfig = path.join(os.homedir(), '.ssh', 'config');
     if (configFile && path.resolve(configFile) !== path.resolve(defaultConfig)) args.push('-F', configFile);
-    if (command !== undefined) {
+    if (forward !== undefined) {
+        const valid = [forward.localPort, forward.remotePort].every((port) => Number.isInteger(port) && port >= 1 && port <= 65535)
+            && isValidHostname(forward.remoteHost);
+        if (!valid) throw new Error('Invalid port forward');
+        // Listen on the loopback address only, and fail loudly if the local port is taken.
+        const remoteHost = forward.remoteHost.includes(':') ? '[' + forward.remoteHost + ']' : forward.remoteHost;
+        args.push('-N', '-o', 'ExitOnForwardFailure=yes', '-L', `127.0.0.1:${forward.localPort}:${remoteHost}:${forward.remotePort}`, alias);
+    } else if (command !== undefined) {
         if (typeof command !== 'string' || !command.trim() || /[\u0000-\u001f\u007f]/.test(command)) throw new Error('Invalid command');
         // The command is quoted and run with eval, so its own syntax (a "#" comment, a trailing
         // "&") cannot affect starting the interactive shell afterwards.

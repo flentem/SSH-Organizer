@@ -33,3 +33,12 @@ test('a saved command runs through eval, then the remote shell stays open', () =
     assert.throws(() => buildSshTerminalCommand({ alias: 'web', command: 'a\nb' }), /Invalid command/);
     assert.throws(() => buildSshTerminalCommand({ alias: 'web', command: '  ' }), /Invalid command/);
 });
+
+test('a port forward listens on 127.0.0.1 only and fails loudly if the port is taken', () => {
+    assert.deepEqual(buildSshTerminalCommand({ alias: 'db', forward: { localPort: 15432, remoteHost: 'localhost', remotePort: 5432 } }).shellArgs,
+        ['-N', '-o', 'ExitOnForwardFailure=yes', '-L', '127.0.0.1:15432:localhost:5432', 'db']);
+    assert.equal(buildSshTerminalCommand({ alias: 'db', forward: { localPort: 8080, remoteHost: '2001:db8::1', remotePort: 80 } }).shellArgs[4], '127.0.0.1:8080:[2001:db8::1]:80');
+    for (const forward of [{ localPort: 0, remoteHost: 'x', remotePort: 1 }, { localPort: 1, remoteHost: 'a b', remotePort: 1 }, { localPort: 1, remoteHost: 'x', remotePort: 70000 }]) {
+        assert.throws(() => buildSshTerminalCommand({ alias: 'db', forward }), /Invalid port forward/);
+    }
+});

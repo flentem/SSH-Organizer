@@ -101,6 +101,12 @@
         "icon": "$(play)"
       },
       {
+        "command": "sshOrganizer.startForward",
+        "title": "Start Port Forward…",
+        "category": "SSH Organizer",
+        "icon": "$(plug)"
+      },
+      {
         "command": "sshOrganizer.refresh",
         "title": "Refresh SSH Hosts",
         "category": "SSH Organizer",
@@ -296,6 +302,16 @@
       {
         "command": "sshOrganizer.native.commands",
         "title": "Saved Commands…",
+        "category": "SSH Organizer"
+      },
+      {
+        "command": "sshOrganizer.native.startForward",
+        "title": "Start Port Forward…",
+        "category": "SSH Organizer"
+      },
+      {
+        "command": "sshOrganizer.native.forwards",
+        "title": "Port Forwards…",
         "category": "SSH Organizer"
       },
       {
@@ -579,6 +595,16 @@
           "command": "sshOrganizer.native.commands",
           "when": "webviewId == sshOrganizer && webviewSection == sshOrganizerRow && sshOrganizerKind == host",
           "group": "3_organize@6"
+        },
+        {
+          "command": "sshOrganizer.native.startForward",
+          "when": "webviewId == sshOrganizer && webviewSection == sshOrganizerRow && sshOrganizerKind == host && sshOrganizerHasForwards",
+          "group": "1_connection@8"
+        },
+        {
+          "command": "sshOrganizer.native.forwards",
+          "when": "webviewId == sshOrganizer && webviewSection == sshOrganizerRow && sshOrganizerKind == host",
+          "group": "3_organize@7"
         }
       ],
       "sshOrganizer.native.colors": [
@@ -790,6 +816,14 @@
         },
         {
           "command": "sshOrganizer.native.commands",
+          "when": "false"
+        },
+        {
+          "command": "sshOrganizer.native.startForward",
+          "when": "false"
+        },
+        {
+          "command": "sshOrganizer.native.forwards",
           "when": "false"
         }
       ],

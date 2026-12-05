@@ -160,6 +160,7 @@ function buildSidebarRows({ organizer, catalog, filter, preferences, recentHosts
             alias: isHost ? node.host : undefined,
             note: isHost ? metadata.note : undefined,
             commands: isHost ? metadata.commands : undefined,
+            forwards: isHost ? metadata.forwards : undefined,
             lastConnected: isHost ? lastConnected[node.host] : undefined,
             openWindow: isHost && openAliases.has(node.host),
             link: isHost ? metadata.link : undefined,
