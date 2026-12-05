@@ -76,6 +76,10 @@
             draw();
         },
     });
+    sidebar.createHoverCard({
+        list,
+        isBusy: () => menus.isOpen() || forms.isOpen() || dragAndDrop.isDragging(),
+    });
     const keyboard = sidebar.createKeyboardNavigation({
         list,
         state,
@@ -172,7 +176,8 @@
         element.setAttribute('role', 'treeitem');
         element.style.paddingLeft = ROW_BASE_PADDING + depth * ROW_INDENT + 'px';
         element.tabIndex = 0;
-        element.title = (row.description ? row.label + ' — ' + row.description : row.label) + (row.note ? '\n\n' + row.note : '');
+        // The hover card shows the details; screen readers get them as a description.
+        element.setAttribute('aria-description', [row.description, row.target?.hostname, row.note].filter(Boolean).join('. '));
         if (state.rowActions[row.type]) {
             // Read by VS Code to show the native context menu contributed in package.json.
             element.setAttribute('data-vscode-context', JSON.stringify({
@@ -193,7 +198,6 @@
             const warningIcon = sidebar.icon('warning');
             warningIcon.classList.add('warning-indicator', row.warning);
             warningIcon.setAttribute('aria-label', row.warning === 'danger' ? 'Danger: connection warning' : 'Caution: connection warning');
-            element.title += '\n\nConnection warning: ' + (row.warning === 'danger' ? 'danger' : 'caution');
             element.append(warningIcon);
         }
         if (row.note) {

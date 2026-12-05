@@ -30,6 +30,7 @@ const { createBulkActionHandler } = require('./commands/bulk-actions');
 const { registerImportCommands } = require('./commands/import-commands');
 const { hostAliasFromRemoteUri, isValidIdentityFile } = require('./ssh/hosts');
 const { createConnectionWarning } = require('./connection-warning');
+const { warnAboutLegacyExtensions } = require('./legacy-extensions');
 const { version } = require('../package.json');
 
 /** @param {import('vscode').ExtensionContext} context */
@@ -113,6 +114,7 @@ function activate(context) {
     registerNativeMenuCommands(vscode, context, sidebar);
 
     app.reloadSshConfig();
+    warnAboutLegacyExtensions(vscode).catch(() => {});
 
     syncEngine.removeLegacySettings().then(
         () => {

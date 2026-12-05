@@ -28,6 +28,7 @@ const DEFAULT_PREFERENCES = Object.freeze({
     density: 'compact',
     animations: true,
     defaultWindow: 'current',
+    contextMenu: 'native',
     doubleClickToConnect: true,
     favorites: true,
     showRecent: true,
@@ -44,6 +45,7 @@ const PREFERENCE_CHOICES = Object.freeze({
     icon: ['monitor', 'server', 'terminal'],
     density: ['compact', 'comfortable'],
     defaultWindow: ['current', 'new'],
+    contextMenu: ['native', 'custom'],
 });
 const BOOLEAN_PREFERENCES = ['animations', 'doubleClickToConnect', 'favorites', 'showRecent', 'rememberFolders', 'inheritColors', 'expandGroups', 'showTooltips', 'showGuides'];
 

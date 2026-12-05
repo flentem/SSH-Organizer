@@ -38,6 +38,7 @@
         density: 'compact',
         animations: true,
         defaultWindow: 'current',
+        contextMenu: 'native',
         doubleClickToConnect: true,
         favorites: true,
         showRecent: true,
@@ -317,11 +318,17 @@
         const section = addSection('Connection list');
         const iconSelect = addSelect(section, 'Connection icon', current.icon || 'monitor', [['monitor', 'Monitor'], ['server', 'Server'], ['terminal', 'Terminal']]);
         const density = addSelect(section, 'List density', current.density || 'compact', [['compact', 'Compact'], ['comfortable', 'Comfortable']]);
+        const contextMenu = addSelect(section, 'Context menu', current.contextMenu || 'native', [
+            ['native', 'VS Code menu (can extend beyond the sidebar)'],
+            ['custom', 'SSH Organizer menu (with icons, inside the sidebar)'],
+        ]);
+        addNote(section, 'Alt+right-click opens the other menu. Several selected rows always use the SSH Organizer menu.');
         const animations = addCheckbox(section, 'Enable interface animations', current.animations !== false);
         const inheritColors = addCheckbox(section, 'Inherit parent group colors', current.inheritColors !== false);
         section.append(primaryButton('Save changes', 'gear', () => savePreferences({
             icon: iconSelect.value,
             density: density.value,
+            contextMenu: contextMenu.value,
             animations: animations.checked,
             inheritColors: inheritColors.checked,
         })));

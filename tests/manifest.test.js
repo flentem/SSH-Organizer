@@ -64,3 +64,17 @@ test('the walkthrough links to real commands and packaged media', () => {
         assert.ok(!ignored.includes(media), media + ' must be packaged');
     }
 });
+
+test('native menu entries only appear on rows that support their action', () => {
+    const { ROW_ACTIONS } = require('../src/webviews/sidebar/row-actions');
+    const submenuActions = { 'sshOrganizer.native.colors': 'color', 'sshOrganizer.native.copy': 'copyHostname', 'sshOrganizer.native.warnings': 'warning' };
+    for (const entry of manifest.contributes.menus['webview/context']) {
+        const action = entry.submenu ? submenuActions[entry.submenu] : entry.command.replace('sshOrganizer.native.', '');
+        assert.ok(action, JSON.stringify(entry));
+        const kinds = [...entry.when.matchAll(/sshOrganizerKind == (\w+)/g)].map((match) => match[1]);
+        assert.ok(kinds.length, (entry.command || entry.submenu) + ' must name the row kinds it applies to');
+        for (const kind of kinds) {
+            assert.ok((ROW_ACTIONS[kind] || []).includes(action), (entry.command || entry.submenu) + ' is not an action of ' + kind + ' rows');
+        }
+    }
+});

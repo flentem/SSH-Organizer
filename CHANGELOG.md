@@ -16,6 +16,16 @@ All notable changes to this project are documented here. The format follows [Kee
 - **Import from other tools:** **SSH Organizer: Import Hosts from PuTTY, MobaXterm or SSH Config…** (also in Settings → Import / export) reads PuTTY sessions (from the Windows registry or a `.reg` export), MobaXterm sessions (folders become groups) and other SSH config files, such as Termius exports. You choose which hosts to add; existing hosts are skipped and only hostname, user and port are imported.
 - **Getting-started walkthrough** on VS Code's Welcome page: open the sidebar, add a host, organize, Quick Connect, import and sync. It opens after installing and is available any time as **SSH Organizer: Get Started** and on the About page.
 
+### Changed
+- **Right-click opens VS Code's own context menu** for every row by default, so it is never cut off by the sidebar. The SSH Organizer menu (with icons and checkmarks) opens with Alt+right-click, or by default via **Settings → Appearance → Context menu**. Several selected rows always use the SSH Organizer menu.
+- Hovering a row shows a hover card with its connection details, note, link and warning, instead of a plain tooltip.
+
+### Fixed
+- Submenus (Copy, colors) no longer replace the main menu when there is no room beside it; they open below or above their item instead.
+- The note and warning icons no longer show through the row buttons on hover.
+- **Change Icon Color** no longer appears in VS Code's menu for the Recent section.
+- A warning appears when an older version of SSH Organizer (`local-private.private-ssh-organizer` or `local-private.ssh-organizer`) is installed next to this one; together they show every menu item twice.
+
 ## [0.1.1] - 2026-12-05
 
 ### Added

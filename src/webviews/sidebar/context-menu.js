@@ -1,8 +1,10 @@
-// Custom context menus for sidebar rows, plus the colored icon submenu.
+// Context menus for sidebar rows.
 //
-// Host rows open the custom menu on right-click; Alt+right-click opens VS Code's native
-// menu instead. Group and folder rows default to the native menu and use Alt for the
-// custom one. Menus are always positioned inside the Webview.
+// Right-click opens VS Code's native menu by default (contributed in package.json, it can
+// extend beyond the sidebar). With the "SSH Organizer menu" preference, right-click opens
+// this custom menu instead (icons, checkmarks, a red Delete; drawn inside the Webview).
+// Alt+right-click always opens the other one. A multi-selection always uses the custom
+// menu, because VS Code's menu only knows the row that was clicked.
 (function (sidebar) {
     'use strict';
 
@@ -96,7 +98,7 @@
 
     /**
      * @param {object} dependencies
-     * @param {{ rowActions: Record<string, string[]>, bulkActions: Record<string, string[]> }} dependencies.state
+     * @param {{ rowActions: Record<string, string[]>, bulkActions: Record<string, string[]>, settings: object }} dependencies.state
      * @param {(action: string, node?: object) => void} dependencies.openForm
      * @param {(action: string, node?: object) => void} dependencies.postAction
      * @param {(action: string, node: object, value: unknown) => void} dependencies.postForm
@@ -125,8 +127,9 @@
         }
 
         /** True when the custom menu should be used for this event (see header comment). */
-        function prefersCustomMenu(event, node) {
-            return node.type === 'host' ? !event.altKey : event.altKey;
+        function prefersCustomMenu(event) {
+            const customByDefault = state.settings?.preferences?.contextMenu === 'custom';
+            return customByDefault ? !event.altKey : event.altKey;
         }
 
         /**
@@ -185,7 +188,12 @@
             }));
         }
 
-        /** Place the submenu beside its parent item, or over the menu when neither side fits. */
+        /**
+         * Place the submenu beside its parent item. When neither side has room, it opens
+         * just below the item (or above it near the bottom), over the main menu, so the item
+         * stays visible and the pointer moves straight into it. Only in very narrow sidebars
+         * (where submenus open on click) does it replace the main menu.
+         */
         function positionSubmenu(anchor) {
             const anchorRect = anchor.getBoundingClientRect();
             const width = submenu.offsetWidth;
@@ -194,8 +202,8 @@
             const fitsRight = rightSide + width <= innerWidth;
             const fitsLeft = leftSide >= 0;
 
-            if (!fitsRight && !fitsLeft) {
-                // Too narrow for side-by-side menus: replace the main menu temporarily.
+            if (!fitsRight && !fitsLeft && innerWidth < MIN_WIDTH_FOR_HOVER_SUBMENU) {
+                // Too narrow for two menus: replace the main menu temporarily.
                 const back = createElement('button');
                 back.append(sidebar.icon('back'), document.createTextNode('Back to actions'));
                 back.onclick = (event) => {
@@ -207,11 +215,23 @@
                 menu.style.visibility = 'hidden';
             }
 
-            let left = Math.max(0, innerWidth - submenu.offsetWidth);
-            if (fitsRight) left = rightSide;
-            else if (fitsLeft) left = leftSide;
+            const height = submenu.offsetHeight;
+            let left;
+            let top = Math.max(2, Math.min(anchorRect.top, innerHeight - height - 2));
+            if (menu.style.visibility === 'hidden') {
+                left = Math.max(0, innerWidth - width);
+            } else if (fitsRight) {
+                left = rightSide;
+            } else if (fitsLeft) {
+                left = leftSide;
+            } else {
+                // Below the item, indented past its icon; above it when there is no room below.
+                left = Math.max(2, Math.min(anchorRect.left + 24, innerWidth - width - 2));
+                top = anchorRect.bottom + height + 2 <= innerHeight ? anchorRect.bottom + 1 : Math.max(2, anchorRect.top - height - 1);
+                submenu.classList.add('stacked');
+            }
             submenu.style.left = left + 'px';
-            submenu.style.top = Math.max(2, Math.min(anchorRect.top, innerHeight - submenu.offsetHeight - 2)) + 'px';
+            submenu.style.top = top + 'px';
         }
 
         /** A menu item that opens a submenu with `items()` on hover, focus or click. */
@@ -318,7 +338,7 @@
         function openFromButton(event, node, row) {
             event.preventDefault();
             event.stopPropagation();
-            if (prefersCustomMenu(event, node)) {
+            if (prefersCustomMenu(event)) {
                 showCustomMenu(event, node);
                 return;
             }
@@ -337,7 +357,7 @@
 
         /** Right-click handler for rows. Lets the event through when the native menu is wanted. */
         function handleRowContextMenu(event, node) {
-            if (state.rowActions[node.type] && prefersCustomMenu(event, node)) showCustomMenu(event, node);
+            if (state.rowActions[node.type] && prefersCustomMenu(event)) showCustomMenu(event, node);
             else close();
         }
 

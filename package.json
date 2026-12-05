@@ -404,19 +404,19 @@
       },
       {
         "command": "sshOrganizer.native.editHost",
-        "title": "Edit SSH connection",
+        "title": "Edit SSH Connection",
         "icon": "$(edit)",
         "category": "SSH Organizer"
       },
       {
         "command": "sshOrganizer.native.duplicateHost",
-        "title": "Duplicate connection",
+        "title": "Duplicate Connection",
         "icon": "$(copy)",
         "category": "SSH Organizer"
       },
       {
         "command": "sshOrganizer.native.deleteHost",
-        "title": "Delete host",
+        "title": "Delete Host",
         "icon": "$(trash)",
         "category": "SSH Organizer"
       }
@@ -506,7 +506,7 @@
         },
         {
           "submenu": "sshOrganizer.native.colors",
-          "when": "webviewId == sshOrganizer && webviewSection == sshOrganizerRow",
+          "when": "webviewId == sshOrganizer && webviewSection == sshOrganizerRow && sshOrganizerKind == host || webviewId == sshOrganizer && webviewSection == sshOrganizerRow && sshOrganizerKind == group || webviewId == sshOrganizer && webviewSection == sshOrganizerRow && sshOrganizerKind == folder",
           "group": "4_color@1"
         },
         {

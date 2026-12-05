@@ -347,6 +347,80 @@ main {
     min-height: 80px;
 }
 
+/* The note and warning icons make way for the row buttons on hover and focus. */
+.row:hover .note-indicator,
+.row:focus-within .note-indicator,
+.row:hover .warning-indicator,
+.row:focus-within .warning-indicator {
+    display: none;
+}
+
+/* ---- Hover card (row details) ---- */
+
+.hover-card {
+    position: fixed;
+    z-index: 5;
+    max-width: min(320px, calc(100vw - 8px));
+    padding: 7px 10px 8px;
+    background: var(--vscode-editorHoverWidget-background, #252526);
+    color: var(--vscode-editorHoverWidget-foreground, inherit);
+    border: 1px solid var(--vscode-editorHoverWidget-border, #454545);
+    border-radius: 4px;
+    box-shadow: 0 2px 8px var(--vscode-widget-shadow, #0006);
+    font-size: 12px;
+    line-height: 1.45;
+    pointer-events: none;
+    animation: dragAppear 120ms ease-out;
+}
+
+.hover-title {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.hover-alias {
+    margin-left: 6px;
+    font-weight: 400;
+    color: var(--vscode-descriptionForeground);
+}
+
+.hover-detail {
+    color: var(--vscode-descriptionForeground);
+    font-family: var(--vscode-editor-font-family, monospace);
+    overflow-wrap: anywhere;
+}
+
+.hover-warning {
+    margin-top: 4px;
+    font-weight: 600;
+}
+
+.hover-warning.caution {
+    color: var(--vscode-charts-yellow, #facc15);
+}
+
+.hover-warning.danger {
+    color: var(--vscode-charts-red, #f87171);
+}
+
+.hover-note {
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px solid var(--vscode-editorHoverWidget-border, #454545);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.hover-link {
+    margin-top: 4px;
+    color: var(--vscode-textLink-foreground, #3794ff);
+    overflow-wrap: anywhere;
+}
+
+.no-animations .hover-card {
+    animation: none;
+}
+
 /* Warning icon after the name of groups with a connection warning. */
 .warning-indicator {
     width: 13px;
@@ -366,6 +440,11 @@ main {
     width: 12px;
     height: 12px;
     opacity: .6;
+}
+
+/* A submenu shown over the main menu stands out with a stronger shadow. */
+.menu.sub.stacked {
+    box-shadow: 0 6px 20px #0008;
 }
 
 /* "3 selected" heading of the multi-selection menu. */
@@ -651,6 +730,7 @@ main {
 
 @media (prefers-reduced-motion: reduce) {
     .group-drop-icon,
+    .hover-card,
     .drag-tip {
         animation: none;
         transition: none;

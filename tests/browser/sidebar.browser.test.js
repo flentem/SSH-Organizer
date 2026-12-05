@@ -39,7 +39,8 @@ async function setUp() {
     page.on('pageerror', (error) => pageErrors.push(String(error)));
     await openSidebar(page);
     await applyTheme(page, theme);
-    settings = { interval: 300, groups: [{ id: 'g', name: 'Group' }], counts: { hosts: 1, groups: 1, folders: 0 } };
+    // Most tests exercise the SSH Organizer menu; the default (VS Code's menu) has its own test.
+    settings = { interval: 300, groups: [{ id: 'g', name: 'Group' }], counts: { hosts: 1, groups: 1, folders: 0 }, preferences: { contextMenu: 'custom' } };
 }
 
 const sendRows = (rows) => emit(page, { type: 'data', rows, settings, status: 'Synced', rowActions: ROW_ACTIONS, bulkActions: BULK_ROW_ACTIONS });
@@ -279,17 +280,35 @@ test('sidebar Webview behaviour at 320px', { skip: skipReason }, async (t) => {
         assert.deepEqual((await messages()).filter((m) => m.type === 'action'), [{ type: 'action', action: 'copySshCommand', id: 'web' }]);
 
         await page.locator('.row.host .chev').click();
-        await page.locator('.row.folder').click({ button: 'right', modifiers: ['Alt'] });
+        await page.locator('.row.folder').click({ button: 'right' });
         assert.ok((await menuItems()).includes('Copy path'));
         await page.keyboard.press('Escape');
     });
 
     await t.test('notes and links: form, note icon with tooltip, link item only when set', async () => {
-        await sendRows([{ ...host('web'), note: 'Customer: Acme', link: 'https://admin.example.com' }, host('db')]);
+        await sendRows([{ ...host('web'), description: 'web', note: 'Customer: Acme\n<b>not bold</b>', link: 'https://admin.example.com' }, host('db')]);
         const web = page.locator('.row.host', { hasText: 'web.org' });
         assert.equal(await web.locator('.note-indicator').count(), 1);
-        assert.match(await web.getAttribute('title'), /Customer: Acme/);
         assert.equal(await page.locator('.row.host', { hasText: 'db.org' }).locator('.note-indicator').count(), 0);
+
+        // Hovering: the note icon makes way for the buttons, and a hover card appears.
+        await page.mouse.move(300, 600);
+        await web.hover();
+        assert.equal(await web.locator('.note-indicator').isVisible(), false);
+        assert.equal(await web.getAttribute('title'), null, 'no plain browser tooltip');
+        assert.equal(await page.locator('.hover-card').isVisible(), false, 'the card waits a moment');
+        await page.waitForTimeout(650);
+        const card = page.locator('.hover-card');
+        assert.equal(await card.isVisible(), true);
+        assert.match(await card.locator('.hover-title').innerText(), /^web\.org\s*web$/);
+        assert.equal(await card.locator('.hover-detail').innerText(), 'deploy@web.org:2222');
+        assert.equal(await card.locator('.hover-note').innerText(), 'Customer: Acme\n<b>not bold</b>', 'notes are shown as text');
+        assert.equal(await card.locator('.hover-note b').count(), 0);
+        assert.equal(await card.locator('.hover-link').innerText(), 'https://admin.example.com');
+        const box = await card.boundingBox();
+        assert.ok(box.x >= 0 && box.x + box.width <= 320, 'the card stays inside the sidebar');
+        await page.mouse.move(300, 600);
+        assert.equal(await card.isVisible(), false);
 
         const menuItems = () => page.locator('.menu:not(.sub) > button').allInnerTexts();
         await page.locator('.row.host', { hasText: 'db.org' }).click({ button: 'right' });
@@ -299,7 +318,7 @@ test('sidebar Webview behaviour at 320px', { skip: skipReason }, async (t) => {
         await web.click({ button: 'right' });
         assert.ok((await menuItems()).includes('Open link'));
         await page.getByRole('button', { name: 'Notes and link' }).click();
-        assert.equal(await page.locator('.formbox textarea').inputValue(), 'Customer: Acme');
+        assert.equal(await page.locator('.formbox textarea').inputValue(), 'Customer: Acme\n<b>not bold</b>');
         await page.locator('.formbox textarea').fill('Line one\nLine two');
         await page.getByText('Link (optional)').locator('input').fill('https://panel.example.com');
         await clearMessages();
@@ -347,7 +366,7 @@ test('sidebar Webview behaviour at 320px', { skip: skipReason }, async (t) => {
         assert.equal(await page.locator('.row.group', { hasText: 'prod' }).locator('.warning-indicator.danger').count(), 1);
         assert.equal(await page.locator('.row.group', { hasText: 'test' }).locator('.warning-indicator').count(), 0);
         await clearMessages();
-        await page.locator('.row.group', { hasText: 'test' }).click({ button: 'right', modifiers: ['Alt'] });
+        await page.locator('.row.group', { hasText: 'test' }).click({ button: 'right' });
         await page.getByRole('button', { name: 'Connection warning' }).click();
         await page.locator('.menu.sub button', { hasText: 'Caution (yellow)' }).click();
         assert.deepEqual((await messages()).filter((m) => m.type === 'form'), [{ type: 'form', action: 'warning', id: 'test', value: 'caution' }]);
@@ -473,13 +492,55 @@ test('sidebar Webview behaviour at 320px', { skip: skipReason }, async (t) => {
         };
         await sendRows([host('mail')]);
         assert.equal(await doubleClickHost(), true);
-        settings = { ...settings, preferences: { doubleClickToConnect: false } };
+        settings = { ...settings, preferences: { ...settings.preferences, doubleClickToConnect: false } };
         await sendRows([host('mail')]);
         assert.equal(await doubleClickHost(), false);
         // Enter still connects.
         await page.keyboard.press('Enter');
         assert.ok((await messages()).some((m) => m.type === 'action' && m.action === 'openCurrent'));
-        delete settings.preferences;
+        settings = { ...settings, preferences: { contextMenu: 'custom' } };
+    });
+
+    await t.test('by default right-click opens VS Code\'s menu; Alt opens the SSH Organizer menu', async () => {
+        settings = { ...settings, preferences: {} };
+        await sendRows([group('g', []), host('web')]);
+        const rightClickPrevented = (selector, altKey) => page.locator(selector).evaluate((element, alt) => {
+            const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, altKey: alt, clientX: 40, clientY: 40 });
+            element.dispatchEvent(event);
+            return event.defaultPrevented;
+        }, altKey);
+        // Not prevented: VS Code shows its own menu, which is not limited to the sidebar.
+        assert.equal(await rightClickPrevented('.row.host', false), false);
+        assert.equal(await page.locator('.menu').count(), 0);
+        assert.equal(await rightClickPrevented('.row.group', false), false);
+        assert.equal(await rightClickPrevented('.row.host', true), true);
+        assert.equal(await page.locator('.menu').count(), 1);
+        await page.keyboard.press('Escape');
+        settings = { ...settings, preferences: { contextMenu: 'custom' } };
+    });
+
+    await t.test('a submenu that does not fit beside the menu overlaps it; the menu stays visible', async () => {
+        await page.setViewportSize({ width: 520, height: 650 });
+        await sendRows([host('web')]);
+        await page.locator('.row.host').click({ button: 'right', position: { x: 160, y: 10 } });
+        const copy = page.getByRole('button', { name: 'Copy', exact: true });
+        await copy.hover();
+        const submenu = page.locator('.menu.sub');
+        assert.equal(await submenu.isVisible(), true);
+        assert.equal(await page.locator('.menu:not(.sub)').evaluate((menu) => getComputedStyle(menu).visibility), 'visible');
+        assert.equal(await page.getByRole('button', { name: 'Back to actions' }).count(), 0);
+        const copyBox = await copy.boundingBox();
+        const subBox = await submenu.boundingBox();
+        assert.ok(subBox.y >= copyBox.y + copyBox.height - 1, 'opens below the Copy item, which stays uncovered');
+        assert.ok(subBox.x > copyBox.x && subBox.x < copyBox.x + 40, 'indented a little');
+        // Moving straight down into the submenu keeps it open; an item there works.
+        await page.mouse.move(copyBox.x + 60, copyBox.y + copyBox.height / 2);
+        await page.mouse.move(copyBox.x + 60, subBox.y + 12, { steps: 8 });
+        assert.equal(await submenu.isVisible(), true);
+        await clearMessages();
+        await page.locator('.menu.sub button', { hasText: 'SSH alias' }).click();
+        assert.ok((await messages()).some((m) => m.action === 'copyAlias'));
+        await page.setViewportSize({ width: 320, height: 650 });
     });
 
     await t.test('no script errors were raised', () => {

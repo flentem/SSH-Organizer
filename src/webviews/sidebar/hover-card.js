@@ -1,0 +1,100 @@
+// A hover card for sidebar rows, styled like VS Code's own hovers: name, connection
+// details, group warning, note and link. One element is reused for every row; it appears
+// after a short delay and never while dragging or while a menu or form is open.
+// All content is inserted as text, never as HTML.
+(function (sidebar) {
+    'use strict';
+
+    const { createElement } = window.WebviewDom;
+
+    const SHOW_DELAY_MS = 500;
+    const WARNING_LABELS = { caution: 'Caution', danger: 'Danger' };
+
+    /**
+     * @param {object} dependencies
+     * @param {HTMLElement} dependencies.list
+     * @param {() => boolean} dependencies.isBusy true while dragging or a menu or form is open
+     */
+    function createHoverCard({ list, isBusy }) {
+        const card = createElement('div', 'hover-card');
+        card.setAttribute('role', 'tooltip');
+        card.hidden = true;
+        document.body.append(card);
+        let timer;
+        let currentRow = null;
+
+        /** The connection line, e.g. `deploy@web.example.com:2222`. */
+        function connectionText(target = {}) {
+            if (!target.hostname) return '';
+            return (target.user ? target.user + '@' : '') + target.hostname + (target.port && target.port !== 22 ? ':' + target.port : '');
+        }
+
+        function fill(row) {
+            const title = createElement('div', 'hover-title', row.label);
+            const parts = [title];
+            if (row.type === 'host') {
+                if (row.description) title.append(createElement('span', 'hover-alias', row.description));
+                const connection = connectionText(row.target);
+                if (connection) parts.push(createElement('div', 'hover-detail', connection));
+                if (row.missing) parts.push(createElement('div', 'hover-detail', 'Not in this computer\'s SSH configuration yet'));
+            }
+            if (row.type === 'folder') parts.push(createElement('div', 'hover-detail', 'Remote folder'));
+            if (row.warning) {
+                parts.push(createElement('div', 'hover-warning ' + row.warning,
+                    WARNING_LABELS[row.warning] + ': windows connected to these hosts show a warning'));
+            }
+            if (row.note) parts.push(createElement('div', 'hover-note', row.note));
+            if (row.link) parts.push(createElement('div', 'hover-link', row.link));
+            card.replaceChildren(...parts);
+        }
+
+        /** Below the row, or above it when there is no room; always inside the Webview. */
+        function place(element) {
+            const rect = element.getBoundingClientRect();
+            card.style.left = '0px';
+            card.style.top = '0px';
+            const width = card.offsetWidth;
+            const height = card.offsetHeight;
+            const left = Math.max(4, Math.min(rect.left + 24, innerWidth - width - 4));
+            const below = rect.bottom + 4;
+            const top = below + height <= innerHeight - 4 ? below : Math.max(4, rect.top - height - 4);
+            card.style.left = left + 'px';
+            card.style.top = top + 'px';
+        }
+
+        function hide() {
+            clearTimeout(timer);
+            card.hidden = true;
+            currentRow = null;
+        }
+
+        function scheduleShow(element) {
+            clearTimeout(timer);
+            timer = setTimeout(() => {
+                if (isBusy() || !element.isConnected) return;
+                fill(element.rowData);
+                card.hidden = false;
+                place(element);
+            }, SHOW_DELAY_MS);
+        }
+
+        list.addEventListener('mouseover', (event) => {
+            const element = event.target.closest?.('.row');
+            if (element === currentRow) return;
+            hide();
+            if (!element) return;
+            currentRow = element;
+            if (element.rowData) scheduleShow(element);
+        });
+        list.addEventListener('mouseleave', hide);
+        list.addEventListener('scroll', hide, { passive: true });
+        document.addEventListener('mousedown', hide, true);
+        document.addEventListener('keydown', hide, true);
+        document.addEventListener('contextmenu', hide, true);
+        window.addEventListener('blur', hide);
+
+        return { hide };
+    }
+
+    sidebar.createHoverCard = createHoverCard;
+})(window.SshOrganizerSidebar = window.SshOrganizerSidebar || {});

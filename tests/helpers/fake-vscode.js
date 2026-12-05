@@ -58,8 +58,9 @@ function createWebview() {
  * @param {Record<string, object>} [options.userSettings] `section.key` -> value (user level)
  * @param {Record<string, object>} [options.workspaceSettings] `section.key` -> value (workspace level)
  * @param {object[]} [options.workspaceFolders]
+ * @param {string[]} [options.installedExtensions] ids listed in `vscode.extensions.all`
  */
-function createFakeVscode({ userSettings = {}, workspaceSettings = {}, workspaceFolders } = {}) {
+function createFakeVscode({ userSettings = {}, workspaceSettings = {}, workspaceFolders, installedExtensions = [] } = {}) {
     const commands = new Map();
     const dialogs = { warnings: [], inputs: [], quickPicks: [], saveDialogs: [], openDialogs: [] };
     const shown = { errors: [], information: [], warnings: [] };
@@ -179,7 +180,7 @@ function createFakeVscode({ userSettings = {}, workspaceSettings = {}, workspace
             },
             executeCommand: async (name, ...args) => commands.get(name)?.(...args),
         },
-        extensions: { getExtension: () => ({}) },
+        extensions: { getExtension: () => ({}), all: installedExtensions.map((id) => ({ id })) },
         env: {
             clipboard: {
                 writeText: async (text) => { clipboard.text = text; },

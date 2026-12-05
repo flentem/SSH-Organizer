@@ -663,3 +663,26 @@ test('Get Started opens the contributed walkthrough', async () => {
         client.dispose();
     }
 });
+
+test('an old SSH Organizer installed next to this one triggers a warning', async () => {
+    const quiet = activateExtension({ installedExtensions: ['FlentemBV.ssh-organizer', 'ms-vscode-remote.remote-ssh'] });
+    const client = activateExtension({ installedExtensions: ['FlentemBV.ssh-organizer', 'local-private.private-ssh-organizer'] });
+    try {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        assert.equal(quiet.shown.warnings.length, 0);
+        assert.match(client.shown.warnings[0], /older version of SSH Organizer is still installed \(local-private\.private-ssh-organizer\)/);
+    } finally {
+        quiet.dispose();
+        client.dispose();
+    }
+
+    // The button opens the old version in the Extensions view.
+    const { createFakeVscode } = require('./helpers/fake-vscode');
+    const { warnAboutLegacyExtensions } = require('../src/legacy-extensions');
+    const fake = createFakeVscode({ installedExtensions: ['local-private.ssh-organizer'] });
+    const opened = [];
+    fake.commands.set('workbench.extensions.action.showExtensionsWithIds', (ids) => opened.push(ids));
+    fake.dialogs.warnings.push('Show Old Version');
+    await warnAboutLegacyExtensions(fake.vscode);
+    assert.deepEqual(opened, [['local-private.ssh-organizer']]);
+});
