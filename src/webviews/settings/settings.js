@@ -438,7 +438,10 @@
         brand.append(logo, name);
         main.append(brand);
 
-        addActionRow(addSection('Website'), 'sshorganizer.com', 'Documentation, news and support.',
+        const links = addSection('Help');
+        addActionRow(links, 'Getting started', 'A short tour of adding hosts, groups, Quick Connect, import and sync.',
+            button('Get started', 'info', () => runAction('getStarted')));
+        addActionRow(links, 'sshorganizer.com', 'Documentation, news and support.',
             button('Visit website', 'globe', () => runAction('openWebsite')));
 
         const section = addSection('How it works');

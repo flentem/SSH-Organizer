@@ -185,6 +185,12 @@
         "icon": "$(globe)"
       },
       {
+        "command": "sshOrganizer.getStarted",
+        "title": "Get Started",
+        "category": "SSH Organizer",
+        "icon": "$(book)"
+      },
+      {
         "command": "sshOrganizer.configureSync",
         "title": "Open Settings",
         "category": "SSH Organizer",
@@ -787,6 +793,82 @@
         "command": "sshOrganizer.quickConnect",
         "key": "ctrl+alt+s",
         "mac": "ctrl+cmd+s"
+      }
+    ],
+    "walkthroughs": [
+      {
+        "id": "gettingStarted",
+        "title": "Get Started with SSH Organizer",
+        "description": "Organize your SSH hosts and connect to them in a few clicks.",
+        "steps": [
+          {
+            "id": "openSidebar",
+            "title": "Open SSH Organizer",
+            "description": "Your hosts from the SSH configuration are listed in the SSH Organizer sidebar.\n[Open SSH Organizer](command:sshOrganizer.focus)",
+            "media": {
+              "markdown": "media/walkthrough/open-sidebar.md"
+            },
+            "completionEvents": [
+              "onView:sshOrganizer"
+            ]
+          },
+          {
+            "id": "addHost",
+            "title": "Add a host",
+            "description": "Add a server to your SSH configuration with a simple form.\n[Add SSH Host](command:sshOrganizer.newHost)",
+            "media": {
+              "markdown": "media/walkthrough/add-host.md"
+            },
+            "completionEvents": [
+              "onCommand:sshOrganizer.newHost"
+            ]
+          },
+          {
+            "id": "organize",
+            "title": "Organize with groups",
+            "description": "Create groups per customer, project or environment, and drag hosts into them. Mark a group as Production to get a warning banner in its windows.\n[Create Group](command:sshOrganizer.addGroup)",
+            "media": {
+              "image": "media/demo.gif",
+              "altText": "Searching hosts, dragging a host into a group and changing its color in the SSH Organizer sidebar"
+            },
+            "completionEvents": [
+              "onCommand:sshOrganizer.addGroup"
+            ]
+          },
+          {
+            "id": "quickConnect",
+            "title": "Connect from anywhere",
+            "description": "Press Ctrl+Alt+S (macOS: Ctrl+Cmd+S), type a few letters and press Enter.\n[Try Quick Connect](command:sshOrganizer.quickConnect)",
+            "media": {
+              "markdown": "media/walkthrough/quick-connect.md"
+            },
+            "completionEvents": [
+              "onCommand:sshOrganizer.quickConnect"
+            ]
+          },
+          {
+            "id": "import",
+            "title": "Import from other tools",
+            "description": "Bring your sessions from PuTTY, MobaXterm or another SSH config file.\n[Import Hosts](command:sshOrganizer.importHosts)",
+            "media": {
+              "markdown": "media/walkthrough/import.md"
+            },
+            "completionEvents": [
+              "onCommand:sshOrganizer.importHosts"
+            ]
+          },
+          {
+            "id": "sync",
+            "title": "Sync between computers",
+            "description": "Optional: keep the same organization on all your computers, end-to-end encrypted.\n[Set Up Sync](command:sshOrganizer.configureSync)",
+            "media": {
+              "markdown": "media/walkthrough/sync.md"
+            },
+            "completionEvents": [
+              "onCommand:sshOrganizer.configureSync"
+            ]
+          }
+        ]
       }
     ]
   },

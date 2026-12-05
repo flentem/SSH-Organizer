@@ -650,3 +650,16 @@ test('importing MobaXterm sessions adds chosen hosts and creates their groups', 
         }
     });
 });
+
+test('Get Started opens the contributed walkthrough', async () => {
+    const client = activateExtension();
+    try {
+        const opened = [];
+        client.commands.set('workbench.action.openWalkthrough', (...args) => opened.push(args));
+        await client.run('getStarted');
+        const manifest = require('../package.json');
+        assert.deepEqual(opened, [[manifest.publisher + '.' + manifest.name + '#gettingStarted', false]]);
+    } finally {
+        client.dispose();
+    }
+});

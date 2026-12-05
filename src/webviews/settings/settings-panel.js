@@ -17,6 +17,7 @@ const ALLOWED_ACTIONS = new Set([
     'showConfig',
     'openWebsite',
     'importHosts',
+    'getStarted',
     'rememberCurrent',
     'exportConfig',
     'importConfig',

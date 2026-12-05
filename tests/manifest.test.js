@@ -44,3 +44,23 @@ test('the package points at existing files', () => {
     assert.ok(fs.existsSync(path.join(root, manifest.icon)));
     assert.ok(fs.existsSync(path.join(root, manifest.contributes.viewsContainers.activitybar[0].icon)));
 });
+
+test('the walkthrough links to real commands and packaged media', () => {
+    const root = path.resolve(__dirname, '..');
+    const [walkthrough] = manifest.contributes.walkthroughs;
+    assert.equal(walkthrough.id, 'gettingStarted');
+    const builtIn = new Set(['sshOrganizer.focus']); // created by VS Code for the view
+    const ignored = fs.readFileSync(path.join(root, '.vscodeignore'), 'utf8').split('\n').map((line) => line.trim());
+    for (const step of walkthrough.steps) {
+        for (const [, command] of step.description.matchAll(/\(command:([\w.]+)\)/g)) {
+            assert.ok(contributed.has(command) || builtIn.has(command), step.id + ': ' + command);
+        }
+        for (const event of step.completionEvents) {
+            const command = event.match(/^onCommand:(.+)$/)?.[1];
+            if (command) assert.ok(contributed.has(command), step.id + ': ' + command);
+        }
+        const media = step.media.markdown || step.media.image;
+        assert.ok(fs.existsSync(path.join(root, media)), media);
+        assert.ok(!ignored.includes(media), media + ' must be packaged');
+    }
+});

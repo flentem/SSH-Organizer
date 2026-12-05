@@ -5,7 +5,10 @@ const grouping = require('../organization/grouping');
 const { isValidHostAlias, hostAliasFromRemoteUri, REMOTE_AUTHORITY_PREFIX } = require('../ssh/hosts');
 const { registerCommand, executeCommand, pickHost } = require('./command-helpers');
 const { buildSshTerminalCommand, resolveSshExecutable } = require('../ssh/terminal');
-const { homepage } = require('../../package.json');
+const { homepage, publisher, name: packageName } = require('../../package.json');
+
+/** The walkthrough contributed in package.json, as `<extension id>#<walkthrough id>`. */
+const WALKTHROUGH_ID = publisher + '.' + packageName + '#gettingStarted';
 
 const REMOTE_SSH_EXTENSION_ID = 'ms-vscode-remote.remote-ssh';
 
@@ -107,6 +110,8 @@ function registerConnectionCommands(vscode, context, app, sidebar) {
 
     register('openWebsite', () => vscode.env.openExternal(vscode.Uri.parse(homepage)));
 
+    register('getStarted', () => vscode.commands.executeCommand('workbench.action.openWalkthrough', WALKTHROUGH_ID, false));
+
     register('refresh', () => {
         app.reloadSshConfig();
         app.sync.schedule();
@@ -121,4 +126,4 @@ function registerConnectionCommands(vscode, context, app, sidebar) {
     register('clearSearch', () => sidebar.clearSearch());
 }
 
-module.exports = { registerConnectionCommands, rememberCurrentFolder, connect, openTerminal };
+module.exports = { registerConnectionCommands, rememberCurrentFolder, connect, openTerminal, WALKTHROUGH_ID };

@@ -36,6 +36,8 @@ SSH Organizer works with the SSH configuration you already have. Connections sti
 
 ## Getting started
 
+After installing, VS Code shows a short walkthrough. You can open it again at any time with **SSH Organizer: Get Started**.
+
 1. Make sure you can connect to your servers with Remote - SSH. SSH Organizer installs it for you if needed.
 2. Click the **SSH Organizer** icon in the activity bar. Your hosts appear in the list.
 3. **Double-click a host** (or select it and press Enter) to connect. **Right-click** for more options: connect in a new window, add a folder, rename, change the color, edit or delete.
