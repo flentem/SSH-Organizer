@@ -13,7 +13,7 @@ const crypto = require('crypto');
 const os = require('os');
 const path = require('path');
 const { OrganizerApp } = require('./app');
-const { moveHost } = require('./organization/grouping');
+const { moveHost, moveGroup } = require('./organization/grouping');
 const { createSyncEngine } = require('./sync/engine');
 const { SyncController } = require('./sync/controller');
 const { SidebarViewProvider, VIEW_ID } = require('./webviews/sidebar/sidebar-view');
@@ -70,6 +70,7 @@ function activate(context) {
         runAction: (action, node) => executeCommand(vscode, action, node),
         submitForm: (action, node, value) => formHandlers[action](node, value),
         moveHosts: (aliases, target) => moveHostsByDrag(app, aliases, target),
+        moveGroup: (groupId, placement) => app.updateOrganizer((organizer) => moveGroup(organizer, groupId, placement)),
         runBulk: createBulkActionHandler(vscode, app, hosts),
         pickIdentityFile: () => pickIdentityFile(),
     });

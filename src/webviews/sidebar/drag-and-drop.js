@@ -8,6 +8,8 @@
 // - Nothing changes the size or position of rows while dragging.
 // - A compact one-line tooltip states the exact outcome and stays inside the Webview.
 // - Dragging a host that is part of a multi-selection moves every selected host.
+// - Groups can be dragged too: the upper or lower edge of another group places it before or
+//   after that group, the middle makes it a subgroup, the empty area moves it to the top level.
 (function (sidebar) {
     'use strict';
 
@@ -36,6 +38,8 @@
         let draggedRow = null;
         /** All dragged host rows: the selection, or just the dragged host. */
         let draggedRows = [];
+        /** Row data of the group being dragged, or null. */
+        let draggedGroup = null;
         let hoveredRow = null;
 
         const groups = () => state.settings.groups || [];
@@ -93,7 +97,8 @@
             draggedId = null;
             draggedRow = null;
             draggedRows = [];
-            document.body.classList.remove('dragging');
+            draggedGroup = null;
+            document.body.classList.remove('dragging', 'dragging-group');
             for (const row of list.querySelectorAll('.group-eligible')) row.classList.remove('group-eligible');
             onDragFinished();
         }
@@ -234,9 +239,74 @@
             element.ondragend = finishDrag;
         }
 
+        /** Make a group row draggable, to reorder or nest groups. */
+        function attachGroupDragSource(element, row) {
+            element.draggable = true;
+            element.ondragstart = (event) => {
+                draggedGroup = row;
+                event.dataTransfer.effectAllowed = 'move';
+                event.dataTransfer.setData('text/plain', 'ssh-organizer-group');
+                setTimeout(() => {
+                    if (draggedGroup) document.body.classList.add('dragging', 'dragging-group');
+                }, 0);
+            };
+            element.ondragend = finishDrag;
+        }
+
+        /**
+         * Where a dragged group would go when dropped on group `row`: before or after it (upper
+         * or lower part of the row) or inside it (middle).
+         * @returns {{ position: 'before'|'after'|'inside'|null, text: string }}
+         */
+        function resolveGroupDropZone(event, element, row) {
+            const draggedId = draggedGroup.groupId;
+            // Not onto itself, and not into its own subgroups.
+            if (row.groupId === draggedId || groupChain(row.groupId).includes(draggedId)) {
+                return { position: null, text: 'Cannot move a group into itself' };
+            }
+            const rect = element.getBoundingClientRect();
+            const fraction = (event.clientY - rect.top) / rect.height;
+            if (fraction < 0.3) return { position: 'before', text: 'Move before ' + row.label };
+            if (fraction > 0.7) return { position: 'after', text: 'Move after ' + row.label };
+            return { position: 'inside', text: 'Move into ' + row.label };
+        }
+
+        function paintGroupDropZone(element, zone, event, depth) {
+            if (hoveredRow !== element) {
+                clearHover();
+                hoveredRow = element;
+            }
+            element.classList.remove(...DROP_CLASSES);
+            if (zone.position === 'inside') {
+                element.classList.add('drop-join');
+            } else if (zone.position) {
+                const indent = Math.min(element.clientWidth - 8, ROW_BASE_INDENT + LEVEL_WIDTH * depth);
+                element.style.setProperty('--drop-indent', indent + 'px');
+                element.classList.add('drop-insert');
+                if (zone.position === 'after') element.classList.add('drop-bottom');
+            }
+            showTooltip(event, zone.text, zone.position ? 'move' : 'nochange');
+        }
+
+        /** Dragging a group over a row. @returns {boolean} true when handled */
+        function handleGroupDragOver(event, element, row, depth) {
+            if (!draggedGroup) return false;
+            if (row.type !== 'group') {
+                clearHover();
+                return true;
+            }
+            event.preventDefault();
+            event.stopPropagation();
+            const zone = resolveGroupDropZone(event, element, row);
+            event.dataTransfer.dropEffect = zone.position ? 'move' : 'none';
+            paintGroupDropZone(element, zone, event, depth);
+            return true;
+        }
+
         /** Make a host or group row accept drops. */
         function attachDropTarget(element, row, depth) {
             element.ondragover = (event) => {
+                if (handleGroupDragOver(event, element, row, depth)) return;
                 if (!draggedId) return;
                 event.preventDefault();
                 event.stopPropagation();
@@ -248,6 +318,15 @@
                 if (hoveredRow === element && event.relatedTarget instanceof Node && !element.contains(event.relatedTarget)) clearHover();
             };
             element.ondrop = (event) => {
+                if (draggedGroup) {
+                    if (row.type !== 'group') return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    const zone = resolveGroupDropZone(event, element, row);
+                    if (zone.position) postMessage({ type: 'moveGroup', group: draggedGroup.id, target: row.id, position: zone.position });
+                    finishDrag();
+                    return;
+                }
                 if (!draggedId) return;
                 event.preventDefault();
                 event.stopPropagation();
@@ -264,13 +343,21 @@
         /** Rows that are not drop targets (folders, Favorites) just clear the hover state. */
         function attachInertRow(element) {
             element.ondragover = () => {
-                if (draggedId) clearHover();
+                if (draggedId || draggedGroup) clearHover();
             };
         }
 
         // Empty space below the rows: move to the top level.
         const isEmptyArea = (target) => target === list || target.classList?.contains('empty');
         list.addEventListener('dragover', (event) => {
+            if (draggedGroup && isEmptyArea(event.target)) {
+                clearHover();
+                event.preventDefault();
+                event.dataTransfer.dropEffect = 'move';
+                list.classList.add('drop-root');
+                showTooltip(event, 'Move ' + draggedGroup.label + ' to the top level', 'move');
+                return;
+            }
             if (!draggedId || !isEmptyArea(event.target)) return;
             clearHover();
             event.preventDefault();
@@ -283,6 +370,12 @@
             if (!list.contains(event.relatedTarget)) clearHover();
         });
         list.addEventListener('drop', (event) => {
+            if (draggedGroup && isEmptyArea(event.target)) {
+                event.preventDefault();
+                postMessage({ type: 'moveGroup', group: draggedGroup.id, target: null, position: 'root' });
+                finishDrag();
+                return;
+            }
             if (!draggedId || !isEmptyArea(event.target)) return;
             event.preventDefault();
             if (sourceGroupId() !== null) postMove(null);
@@ -290,9 +383,10 @@
         });
 
         return {
-            isDragging: () => Boolean(draggedId),
+            isDragging: () => Boolean(draggedId || draggedGroup),
             cancel: finishDrag,
             attachDragSource,
+            attachGroupDragSource,
             attachDropTarget,
             attachInertRow,
         };

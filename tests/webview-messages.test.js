@@ -33,6 +33,7 @@ function createSidebar() {
             return 'created-group';
         },
         runBulk: async (...args) => calls.push(['bulk', ...args]),
+        moveGroup: async (...args) => calls.push(['moveGroup', ...args]),
     });
     const webview = createWebview();
     sidebar.resolveWebviewView({ webview, onDidDispose() {} });
@@ -113,6 +114,22 @@ test('bulk messages: every row must exist and support the action', async () => {
     ]);
     assert.equal(webview.messages.filter((m) => m.type === 'formResult' && m.ok).length, 2);
     assert.deepEqual(webview.messages.find((m) => m.type === 'data').bulkActions.group, ['color', 'deleteGroup']);
+});
+
+test('group drag messages: only group rows and known positions', async () => {
+    const { webview, calls } = createSidebar();
+    const group = rowId('group', 'g');
+    await webview.receive({ type: 'moveGroup', group, target: null, position: 'root' });
+    await webview.receive({ type: 'moveGroup', group, target: group, position: 'inside' });
+    await webview.receive({ type: 'moveGroup', group: rowId('host', 'example'), target: group, position: 'before' });
+    await webview.receive({ type: 'moveGroup', group, target: rowId('host', 'example'), position: 'before' });
+    await webview.receive({ type: 'moveGroup', group, target: group, position: 'sideways' });
+    await webview.receive({ type: 'moveGroup', group, target: group, position: 'root' });
+    await settle();
+    assert.deepEqual(calls, [
+        ['moveGroup', 'g', { position: 'root' }],
+        ['moveGroup', 'g', { position: 'inside', targetId: 'g' }],
+    ]);
 });
 
 test('drag messages use real group ids and reveal newly created groups', async () => {

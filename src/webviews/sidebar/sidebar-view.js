@@ -24,6 +24,7 @@ const MAX_SEARCH_LENGTH = 200;
  * @property {(action: string, node?: object) => Promise<unknown>} runAction run an `sshOrganizer.<action>` command
  * @property {(action: string, node: object | undefined, value: unknown) => Promise<void>} submitForm
  * @property {(aliases: string[], target: object | null) => Promise<string | undefined>} moveHosts returns a created group id
+ * @property {(groupId: string, placement: { position: string, targetId?: string }) => Promise<void>} moveGroup
  * @property {(action: string, nodes: object[], value: unknown) => Promise<void>} runBulk apply an action to several rows
  * @property {() => Promise<string | undefined>} pickIdentityFile let the user choose a private key file
  */
@@ -149,6 +150,9 @@ class SidebarViewProvider {
             case 'bulk':
                 this.handleBulk(message);
                 break;
+            case 'moveGroup':
+                this.handleMoveGroup(message);
+                break;
             case 'pickIdentityFile':
                 Promise.resolve()
                     .then(() => this.handlers.pickIdentityFile())
@@ -191,6 +195,23 @@ class SidebarViewProvider {
                 () => this.post({ type: 'formResult', ok: true }),
                 (error) => this.post({ type: 'formResult', ok: false, error: error.message }),
             );
+    }
+
+    /** A group was dropped before, after or inside another group, or on the empty area. */
+    handleMoveGroup({ group, target, position }) {
+        const node = this.nodesById.get(group);
+        if (node?.type !== 'group') return;
+        let placement;
+        if (position === 'root' && target === null) {
+            placement = { position };
+        } else {
+            const targetNode = this.nodesById.get(target);
+            if (targetNode?.type !== 'group' || !['before', 'after', 'inside'].includes(position)) return;
+            placement = { position, targetId: targetNode.id };
+        }
+        Promise.resolve()
+            .then(() => this.handlers.moveGroup(node.id, placement))
+            .catch((error) => this.post({ type: 'formResult', ok: false, error: error.message }));
     }
 
     /**

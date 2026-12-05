@@ -2,7 +2,8 @@
 //
 // Messages to the extension host:
 //   { type: 'ready' } | { type: 'search', q } | { type: 'action', action, id? }
-//   { type: 'form', action, id?, value } | { type: 'move', host, target, destinationGroup?, independent? }
+//   { type: 'form', action, id?, value } | { type: 'move', host, hosts?, target, destinationGroup?, independent? }
+//   { type: 'moveGroup', group, target, position } | { type: 'bulk', action, ids, value }
 // Messages from the extension host:
 //   data, revealGroup, formResult, openForm, refreshResult, newHost, identityFile, query, focus
 (function (sidebar) {
@@ -242,6 +243,7 @@
             element.append(groupTarget);
             dragAndDrop.attachDragSource(element, row);
         }
+        if (row.type === 'group') dragAndDrop.attachGroupDragSource(element, row);
         if (row.type === 'group' || row.type === 'host') dragAndDrop.attachDropTarget(element, row, depth);
         else dragAndDrop.attachInertRow(element);
         return { element, expanded };

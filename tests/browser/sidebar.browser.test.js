@@ -517,6 +517,40 @@ test('sidebar Webview behaviour at 320px', { skip: skipReason }, async (t) => {
         assert.equal((await messages()).find((m) => m.type === 'move').hosts, undefined);
     });
 
+    await t.test('groups can be dragged before, after and into other groups', async () => {
+        const nested = { ...group('child', []), groupId: 'child' };
+        await sendRows([group('one', [nested]), group('two', [])]);
+        settings = { ...settings, groups: [{ id: 'one', name: 'one' }, { id: 'child', name: 'child', parent: 'one' }, { id: 'two', name: 'two' }] };
+        await sendRows([group('one', [nested]), group('two', [])]);
+        const groupRow = (label) => page.locator('.row.group', { hasText: label }).first();
+        if (await groupRow('one').getAttribute('aria-expanded') === 'false') await groupRow('one').locator('.chev').click();
+
+        async function dragGroup(from, to, yFraction) {
+            const source = await groupRow(from).boundingBox();
+            await page.mouse.move(source.x + 60, source.y + 12);
+            await page.mouse.down();
+            await page.mouse.move(source.x + 80, source.y + 12, { steps: 6 });
+            await page.waitForTimeout(60);
+            const target = await groupRow(to).boundingBox();
+            await page.mouse.move(target.x + 120, target.y + target.height * yFraction, { steps: 10 });
+            await page.mouse.move(target.x + 121, target.y + target.height * yFraction);
+            await page.waitForTimeout(80);
+            const tip = await tipText();
+            await page.mouse.up();
+            await page.waitForTimeout(80);
+            return tip;
+        }
+
+        await clearMessages();
+        assert.equal(await dragGroup('two', 'one', 0.15), 'Move before one');
+        assert.equal(await dragGroup('two', 'one', 0.85), 'Move after one');
+        assert.equal(await dragGroup('two', 'one', 0.5), 'Move into one');
+        assert.equal(await dragGroup('one', 'child', 0.5), 'Cannot move a group into itself');
+        assert.deepEqual((await messages()).filter((m) => m.type === 'moveGroup').map((m) => [m.group, m.target, m.position]),
+            [['two', 'one', 'before'], ['two', 'one', 'after'], ['two', 'one', 'inside']]);
+        settings = { ...settings, groups: [{ id: 'g', name: 'Group' }] };
+    });
+
     await t.test('double-click to connect can be turned off', async () => {
         const doubleClickHost = async () => {
             await clearMessages();
