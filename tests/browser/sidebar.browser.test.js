@@ -264,6 +264,26 @@ test('sidebar Webview behaviour at 320px', { skip: skipReason }, async (t) => {
         assert.equal(await page.locator('.formbox').count(), 0);
     });
 
+    await t.test('copy actions: a Copy submenu for hosts, a direct item for folders', async () => {
+        const folder = { id: 'f', key: 'f', type: 'folder', label: '/srv/app', children: [] };
+        await sendRows([{ ...host('web'), children: [folder] }]);
+        await page.locator('.row.host').click({ button: 'right' });
+        const menuItems = () => page.locator('.menu:not(.sub) > button').allInnerTexts();
+        assert.ok((await menuItems()).includes('Copy'));
+        assert.ok(!(await menuItems()).includes('Hostname'), 'copy actions are grouped');
+        await page.getByRole('button', { name: 'Copy', exact: true }).click();
+        // At 320px the submenu replaces the main menu and offers a way back.
+        assert.deepEqual(await page.locator('.menu.sub button').allInnerTexts(), ['Back to actions', 'Hostname', 'SSH alias', 'SSH command']);
+        await clearMessages();
+        await page.locator('.menu.sub button', { hasText: 'SSH command' }).click();
+        assert.deepEqual((await messages()).filter((m) => m.type === 'action'), [{ type: 'action', action: 'copySshCommand', id: 'web' }]);
+
+        await page.locator('.row.host .chev').click();
+        await page.locator('.row.folder').click({ button: 'right', modifiers: ['Alt'] });
+        assert.ok((await menuItems()).includes('Copy path'));
+        await page.keyboard.press('Escape');
+    });
+
     await t.test('typing selects matching rows, like a file explorer', async () => {
         const folder = { id: 'f', key: 'f', type: 'folder', label: '/srv/shop.example.com', children: [] };
         const web = { ...host('web-01', 'acme'), children: [folder] };

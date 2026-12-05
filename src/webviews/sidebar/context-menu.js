@@ -25,6 +25,10 @@
         addGroup: 'Create subgroup',
         deleteGroup: 'Remove group',
         clearRecent: 'Clear recent hosts',
+        copyHostname: 'Hostname',
+        copyAlias: 'SSH alias',
+        copySshCommand: 'SSH command',
+        copyPath: 'Copy path',
     };
 
     const ACTION_ICONS = {
@@ -44,7 +48,14 @@
         addGroup: 'add',
         deleteGroup: 'trash',
         clearRecent: 'trash',
+        copyHostname: 'copy',
+        copyAlias: 'copy',
+        copySshCommand: 'terminal',
+        copyPath: 'copy',
     };
+
+    /** Copy actions are grouped in a "Copy" submenu when a row has more than one. */
+    const COPY_ACTIONS = ['copyHostname', 'copyAlias', 'copySshCommand', 'copyPath'];
 
     /** Actions that open a form in the sidebar instead of running directly. */
     const FORM_ACTIONS = ['addGroup', 'rename', 'addFolder', 'move', 'editHost', 'duplicateHost'];
@@ -99,26 +110,49 @@
             return node.type === 'host' ? !event.altKey : event.altKey;
         }
 
-        function showColorSubmenu(anchor, node) {
+        /**
+         * Show a submenu next to `anchor`.
+         * @param {HTMLElement} anchor
+         * @param {{ label: string, leading: Element, checked?: boolean, run: () => void }[]} items
+         */
+        function showSubmenu(anchor, items) {
             closeSubmenu();
             submenu = createElement('div', 'menu sub');
-            const choices = [...PALETTE, ['Inherit / default', null], ['Custom HEX…', 'custom']];
-            for (const [name, color] of choices) {
+            for (const item of items) {
                 const button = createElement('button');
-                const swatch = createElement('span', 'dot');
-                if (color && color !== 'custom') swatch.style.backgroundColor = color;
-                button.append(swatch, document.createTextNode(name));
-                if (color === node.color) button.append(sidebar.icon('check'));
+                button.append(item.leading, document.createTextNode(item.label));
+                if (item.checked) button.append(sidebar.icon('check'));
                 button.onclick = (event) => {
                     event.stopPropagation();
                     close();
-                    if (color === 'custom') openForm('color', node);
-                    else postForm('color', node, color);
+                    item.run();
                 };
                 submenu.append(button);
             }
             document.body.append(submenu);
             positionSubmenu(anchor);
+        }
+
+        function colorItems(node) {
+            const choices = [...PALETTE, ['Inherit / default', null], ['Custom HEX…', 'custom']];
+            return choices.map(([name, color]) => {
+                const swatch = createElement('span', 'dot');
+                if (color && color !== 'custom') swatch.style.backgroundColor = color;
+                return {
+                    label: name,
+                    leading: swatch,
+                    checked: color === node.color,
+                    run: () => (color === 'custom' ? openForm('color', node) : postForm('color', node, color)),
+                };
+            });
+        }
+
+        function copyItems(node, actions) {
+            return actions.map((action) => ({
+                label: ACTION_LABELS[action],
+                leading: sidebar.icon(ACTION_ICONS[action]),
+                run: () => postAction(action, node),
+            }));
         }
 
         /** Place the submenu beside its parent item, or over the menu when neither side fits. */
@@ -150,23 +184,27 @@
             submenu.style.top = Math.max(2, Math.min(anchorRect.top, innerHeight - submenu.offsetHeight - 2)) + 'px';
         }
 
+        /** A menu item that opens a submenu with `items()` on hover, focus or click. */
+        function createSubmenuItem(label, iconName, items) {
+            const button = createElement('button');
+            button.append(sidebar.icon(iconName), document.createTextNode(label));
+            const arrow = sidebar.icon('right');
+            arrow.classList.add('arrow');
+            button.append(arrow);
+            const openOnHover = () => {
+                if (innerWidth >= MIN_WIDTH_FOR_HOVER_SUBMENU) showSubmenu(button, items());
+            };
+            button.onmouseenter = openOnHover;
+            button.onfocus = openOnHover;
+            button.onclick = () => showSubmenu(button, items());
+            return button;
+        }
+
         function createMenuItem(action, node) {
+            if (action === 'color') return createSubmenuItem(ACTION_LABELS.color, ACTION_ICONS.color, () => colorItems(node));
             const button = createElement('button');
             if (action === 'deleteHost') button.classList.add('danger');
             button.append(sidebar.icon(ACTION_ICONS[action]), document.createTextNode(ACTION_LABELS[action]));
-
-            if (action === 'color') {
-                const arrow = sidebar.icon('right');
-                arrow.classList.add('arrow');
-                button.append(arrow);
-                const openSubmenu = () => {
-                    if (innerWidth >= MIN_WIDTH_FOR_HOVER_SUBMENU) showColorSubmenu(button, node);
-                };
-                button.onmouseenter = openSubmenu;
-                button.onfocus = openSubmenu;
-                button.onclick = () => showColorSubmenu(button, node);
-                return button;
-            }
 
             button.onmouseenter = closeSubmenu;
             button.onclick = () => {
@@ -185,7 +223,14 @@
             const actions = state.rowActions[node.type] || [];
             if (!actions.length) return;
             menu = createElement('div', 'menu');
-            for (const action of actions) menu.append(createMenuItem(action, node));
+            const copyActions = actions.filter((action) => COPY_ACTIONS.includes(action));
+            for (const action of actions) {
+                if (copyActions.length > 1 && COPY_ACTIONS.includes(action)) {
+                    if (action === copyActions[0]) menu.append(createSubmenuItem('Copy', 'copy', () => copyItems(node, copyActions)));
+                    continue;
+                }
+                menu.append(createMenuItem(action, node));
+            }
             document.body.append(menu);
 
             const fallback = event.target.getBoundingClientRect();

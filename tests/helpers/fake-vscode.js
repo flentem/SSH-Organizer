@@ -67,6 +67,7 @@ function createFakeVscode({ userSettings = {}, workspaceSettings = {}, workspace
     const panels = [];
     const openedExternal = [];
     const terminals = [];
+    const clipboard = { text: '' };
 
     const configuration = (section) => ({
         get(key, defaultValue) {
@@ -104,6 +105,7 @@ function createFakeVscode({ userSettings = {}, workspaceSettings = {}, workspace
         },
         window: {
             showErrorMessage: (message) => shown.errors.push(message),
+            setStatusBarMessage: (message) => { shown.statusBar = message; return { dispose() {} }; },
             showInformationMessage: (message) => shown.information.push(message),
             showWarningMessage: async (message, ...rest) => {
                 shown.warnings.push(message);
@@ -147,6 +149,10 @@ function createFakeVscode({ userSettings = {}, workspaceSettings = {}, workspace
         },
         extensions: { getExtension: () => ({}) },
         env: {
+            clipboard: {
+                writeText: async (text) => { clipboard.text = text; },
+                readText: async () => clipboard.text,
+            },
             openExternal: async (uri) => {
                 openedExternal.push(uri.toString());
                 return true;
@@ -162,7 +168,7 @@ function createFakeVscode({ userSettings = {}, workspaceSettings = {}, workspace
         return webview;
     }
 
-    return { vscode, commands, dialogs, shown, views, panels, openedExternal, terminals, showSidebar };
+    return { vscode, commands, dialogs, shown, views, panels, openedExternal, terminals, clipboard, showSidebar };
 }
 
 /**

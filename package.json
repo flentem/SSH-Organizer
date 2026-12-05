@@ -236,6 +236,26 @@
         "category": "SSH Organizer"
       },
       {
+        "command": "sshOrganizer.native.copyHostname",
+        "title": "Hostname",
+        "category": "SSH Organizer"
+      },
+      {
+        "command": "sshOrganizer.native.copyAlias",
+        "title": "SSH Alias",
+        "category": "SSH Organizer"
+      },
+      {
+        "command": "sshOrganizer.native.copySshCommand",
+        "title": "SSH Command",
+        "category": "SSH Organizer"
+      },
+      {
+        "command": "sshOrganizer.native.copyPath",
+        "title": "Copy Path",
+        "category": "SSH Organizer"
+      },
+      {
         "command": "sshOrganizer.native.addFolder",
         "title": "Add Remote Folder",
         "category": "SSH Organizer"
@@ -375,6 +395,10 @@
       {
         "id": "sshOrganizer.native.colors",
         "label": "Change Icon Color"
+      },
+      {
+        "id": "sshOrganizer.native.copy",
+        "label": "Copy"
       }
     ],
     "menus": {
@@ -397,47 +421,47 @@
         {
           "command": "sshOrganizer.native.addFolder",
           "when": "webviewId == sshOrganizer && webviewSection == sshOrganizerRow && sshOrganizerKind == host",
-          "group": "2_organize@1"
+          "group": "3_organize@1"
         },
         {
           "command": "sshOrganizer.native.addGroup",
           "when": "webviewId == sshOrganizer && webviewSection == sshOrganizerRow && sshOrganizerKind == group",
-          "group": "2_organize@1"
+          "group": "3_organize@1"
         },
         {
           "command": "sshOrganizer.native.move",
           "when": "webviewId == sshOrganizer && webviewSection == sshOrganizerRow && sshOrganizerKind == host",
-          "group": "2_organize@2"
+          "group": "3_organize@2"
         },
         {
           "command": "sshOrganizer.native.favorite",
           "when": "webviewId == sshOrganizer && webviewSection == sshOrganizerRow && sshOrganizerKind == host",
-          "group": "2_organize@3"
+          "group": "3_organize@3"
         },
         {
           "command": "sshOrganizer.native.rename",
           "when": "webviewId == sshOrganizer && webviewSection == sshOrganizerRow && sshOrganizerKind == host || webviewId == sshOrganizer && webviewSection == sshOrganizerRow && sshOrganizerKind == group",
-          "group": "2_organize@4"
+          "group": "3_organize@4"
         },
         {
           "command": "sshOrganizer.native.forgetHost",
           "when": "webviewId == sshOrganizer && webviewSection == sshOrganizerRow && sshOrganizerKind == host",
-          "group": "4_remove@1"
+          "group": "5_remove@1"
         },
         {
           "command": "sshOrganizer.native.removeFolder",
           "when": "webviewId == sshOrganizer && webviewSection == sshOrganizerRow && sshOrganizerKind == folder",
-          "group": "4_remove@1"
+          "group": "5_remove@1"
         },
         {
           "command": "sshOrganizer.native.deleteGroup",
           "when": "webviewId == sshOrganizer && webviewSection == sshOrganizerRow && sshOrganizerKind == group",
-          "group": "4_remove@1"
+          "group": "5_remove@1"
         },
         {
           "submenu": "sshOrganizer.native.colors",
           "when": "webviewId == sshOrganizer && webviewSection == sshOrganizerRow",
-          "group": "3_color@1"
+          "group": "4_color@1"
         },
         {
           "command": "sshOrganizer.native.editHost",
@@ -452,12 +476,22 @@
         {
           "command": "sshOrganizer.native.deleteHost",
           "when": "webviewId == sshOrganizer && webviewSection == sshOrganizerRow && sshOrganizerKind == host",
-          "group": "4_remove@2"
+          "group": "5_remove@2"
         },
         {
           "command": "sshOrganizer.native.clearRecent",
           "when": "webviewId == sshOrganizer && webviewSection == sshOrganizerRow && sshOrganizerKind == recent",
-          "group": "4_remove@1"
+          "group": "5_remove@1"
+        },
+        {
+          "submenu": "sshOrganizer.native.copy",
+          "when": "webviewId == sshOrganizer && webviewSection == sshOrganizerRow && sshOrganizerKind == host",
+          "group": "2_copy@1"
+        },
+        {
+          "command": "sshOrganizer.native.copyPath",
+          "when": "webviewId == sshOrganizer && webviewSection == sshOrganizerRow && sshOrganizerKind == folder",
+          "group": "2_copy@1"
         }
       ],
       "sshOrganizer.native.colors": [
@@ -626,6 +660,36 @@
         {
           "command": "sshOrganizer.native.openTerminal",
           "when": "false"
+        },
+        {
+          "command": "sshOrganizer.native.copyHostname",
+          "when": "false"
+        },
+        {
+          "command": "sshOrganizer.native.copyAlias",
+          "when": "false"
+        },
+        {
+          "command": "sshOrganizer.native.copySshCommand",
+          "when": "false"
+        },
+        {
+          "command": "sshOrganizer.native.copyPath",
+          "when": "false"
+        }
+      ],
+      "sshOrganizer.native.copy": [
+        {
+          "command": "sshOrganizer.native.copyHostname",
+          "group": "1_copy@1"
+        },
+        {
+          "command": "sshOrganizer.native.copyAlias",
+          "group": "1_copy@2"
+        },
+        {
+          "command": "sshOrganizer.native.copySshCommand",
+          "group": "1_copy@3"
         }
       ]
     }

@@ -355,3 +355,38 @@ test('Open in terminal runs ssh locally with the user-level SSH settings only', 
         }
     });
 });
+
+test('copy actions put host details and folder paths on the clipboard', async () => {
+    await withTempDir(async (directory) => {
+        const config = path.join(directory, 'config');
+        fs.writeFileSync(config, 'Host web\n    HostName web.example.com\n    User deploy\n    Port 2222\nHost plain\n    HostName plain.example.com\nHost bare\n');
+        const client = openWindow(config);
+        const rowId = (type, key, folder = '') => JSON.stringify([type, key, folder]);
+        const copied = async (action, id) => {
+            await client.sidebar.receive({ type: 'action', action, id });
+            await client.waitFor(() => client.clipboard.text, action);
+            const text = client.clipboard.text;
+            client.clipboard.text = '';
+            return text;
+        };
+        try {
+            await client.app.updateOrganizer((organizer) => { organizer.hosts.web = { folders: ["/var/www/it's"] }; });
+            assert.equal(await copied('copySshCommand', rowId('host', 'web')), 'ssh -p 2222 deploy@web.example.com');
+            assert.equal(await copied('copySshCommand', rowId('host', 'plain')), 'ssh plain.example.com');
+            assert.equal(await copied('copySshCommand', rowId('host', 'bare')), 'ssh bare');
+            assert.equal(await copied('copyHostname', rowId('host', 'web')), 'web.example.com');
+            assert.equal(await copied('copyHostname', rowId('host', 'bare')), 'bare');
+            assert.equal(await copied('copyAlias', rowId('host', 'web')), 'web');
+            assert.equal(await copied('copyPath', rowId('folder', 'web', "/var/www/it's")), "/var/www/it's");
+            assert.match(client.shown.statusBar, /Copied path/);
+
+            // Folder actions are not accepted for hosts and vice versa.
+            await client.sidebar.receive({ type: 'action', action: 'copyPath', id: rowId('host', 'web') });
+            await client.sidebar.receive({ type: 'action', action: 'copyAlias', id: rowId('folder', 'web', "/var/www/it's") });
+            await new Promise((resolve) => setTimeout(resolve, 20));
+            assert.equal(client.clipboard.text, '');
+        } finally {
+            client.dispose();
+        }
+    });
+});

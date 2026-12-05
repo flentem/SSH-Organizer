@@ -22,6 +22,7 @@ const { registerConnectionCommands, rememberCurrentFolder } = require('./command
 const { registerOrganizationCommands, createOrganizationFormHandlers, addExistingAlias } = require('./commands/organization-commands');
 const { registerSyncCommands } = require('./commands/sync-commands');
 const { registerNativeMenuCommands } = require('./commands/native-menu-commands');
+const { registerCopyCommands } = require('./commands/copy-commands');
 const { hostAliasFromRemoteUri } = require('./ssh/hosts');
 const { version } = require('../package.json');
 
@@ -97,6 +98,7 @@ function activate(context) {
     registerOrganizationCommands(vscode, context, app);
     registerHostCommands(vscode, context, hosts, sidebar);
     registerSyncCommands(vscode, context, app, settingsPanel);
+    registerCopyCommands(vscode, context, app);
     registerNativeMenuCommands(vscode, context, sidebar);
 
     app.reloadSshConfig();
