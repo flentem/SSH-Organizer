@@ -83,6 +83,12 @@
         "category": "SSH Organizer"
       },
       {
+        "command": "sshOrganizer.openTerminal",
+        "title": "Open Host in Terminal",
+        "category": "SSH Organizer",
+        "icon": "$(terminal)"
+      },
+      {
         "command": "sshOrganizer.refresh",
         "title": "Refresh SSH Hosts",
         "category": "SSH Organizer",
@@ -222,6 +228,11 @@
       {
         "command": "sshOrganizer.native.open",
         "title": "Connect in New Window",
+        "category": "SSH Organizer"
+      },
+      {
+        "command": "sshOrganizer.native.openTerminal",
+        "title": "Open in Terminal",
         "category": "SSH Organizer"
       },
       {
@@ -379,6 +390,11 @@
           "group": "1_connection@2"
         },
         {
+          "command": "sshOrganizer.native.openTerminal",
+          "when": "webviewId == sshOrganizer && webviewSection == sshOrganizerRow && sshOrganizerKind == host || webviewId == sshOrganizer && webviewSection == sshOrganizerRow && sshOrganizerKind == folder",
+          "group": "1_connection@3"
+        },
+        {
           "command": "sshOrganizer.native.addFolder",
           "when": "webviewId == sshOrganizer && webviewSection == sshOrganizerRow && sshOrganizerKind == host",
           "group": "2_organize@1"
@@ -426,12 +442,12 @@
         {
           "command": "sshOrganizer.native.editHost",
           "when": "webviewId == sshOrganizer && webviewSection == sshOrganizerRow && sshOrganizerKind == host",
-          "group": "1_connection@3"
+          "group": "1_connection@4"
         },
         {
           "command": "sshOrganizer.native.duplicateHost",
           "when": "webviewId == sshOrganizer && webviewSection == sshOrganizerRow && sshOrganizerKind == host",
-          "group": "1_connection@4"
+          "group": "1_connection@5"
         },
         {
           "command": "sshOrganizer.native.deleteHost",
@@ -605,6 +621,10 @@
         },
         {
           "command": "sshOrganizer.native.clearRecent",
+          "when": "false"
+        },
+        {
+          "command": "sshOrganizer.native.openTerminal",
           "when": "false"
         }
       ]

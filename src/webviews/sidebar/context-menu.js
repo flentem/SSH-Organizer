@@ -11,6 +11,7 @@
     const ACTION_LABELS = {
         openCurrent: 'Connect in current window',
         open: 'Connect in new window',
+        openTerminal: 'Open in terminal',
         editHost: 'Edit SSH connection',
         duplicateHost: 'Duplicate connection',
         addFolder: 'Add remote folder',
@@ -29,6 +30,7 @@
     const ACTION_ICONS = {
         openCurrent: 'connect',
         open: 'open',
+        openTerminal: 'terminal',
         editHost: 'edit',
         duplicateHost: 'copy',
         addFolder: 'add',

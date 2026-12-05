@@ -3,8 +3,8 @@
 // Webview), the native context menu routing and message validation.
 
 const ROW_ACTIONS = Object.freeze({
-    host: ['openCurrent', 'open', 'editHost', 'duplicateHost', 'addFolder', 'move', 'favorite', 'rename', 'color', 'forgetHost', 'deleteHost'],
-    folder: ['openCurrent', 'open', 'color', 'removeFolder'],
+    host: ['openCurrent', 'open', 'openTerminal', 'editHost', 'duplicateHost', 'addFolder', 'move', 'favorite', 'rename', 'color', 'forgetHost', 'deleteHost'],
+    folder: ['openCurrent', 'open', 'openTerminal', 'color', 'removeFolder'],
     group: ['addGroup', 'rename', 'color', 'deleteGroup'],
     recent: ['clearRecent'],
 });

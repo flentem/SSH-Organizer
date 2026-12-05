@@ -66,6 +66,7 @@ function createFakeVscode({ userSettings = {}, workspaceSettings = {}, workspace
     const views = {};
     const panels = [];
     const openedExternal = [];
+    const terminals = [];
 
     const configuration = (section) => ({
         get(key, defaultValue) {
@@ -91,6 +92,9 @@ function createFakeVscode({ userSettings = {}, workspaceSettings = {}, workspace
 
     const vscode = {
         Uri,
+        ThemeIcon: class ThemeIcon {
+            constructor(id) { this.id = id; }
+        },
         ViewColumn: { One: 1 },
         ConfigurationTarget: { Global: 1 },
         workspace: {
@@ -109,6 +113,11 @@ function createFakeVscode({ userSettings = {}, workspaceSettings = {}, workspace
             showQuickPick: async () => dialogs.quickPicks.shift(),
             showSaveDialog: async () => dialogs.saveDialogs.shift(),
             showOpenDialog: async () => dialogs.openDialogs.shift(),
+            createTerminal(options) {
+                const terminal = { options, shown: false, show() { this.shown = true; } };
+                terminals.push(terminal);
+                return terminal;
+            },
             registerWebviewViewProvider(id, provider) {
                 views[id] = provider;
                 return { dispose() {} };
@@ -153,7 +162,7 @@ function createFakeVscode({ userSettings = {}, workspaceSettings = {}, workspace
         return webview;
     }
 
-    return { vscode, commands, dialogs, shown, views, panels, openedExternal, showSidebar };
+    return { vscode, commands, dialogs, shown, views, panels, openedExternal, terminals, showSidebar };
 }
 
 /**

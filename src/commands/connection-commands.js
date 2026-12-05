@@ -1,8 +1,10 @@
 'use strict';
-// Opening connections through Microsoft Remote - SSH, plus view-related commands.
+// Opening connections through Microsoft Remote - SSH or a terminal, plus view-related commands.
+const os = require('os');
 const grouping = require('../organization/grouping');
 const { isValidHostAlias, hostAliasFromRemoteUri, REMOTE_AUTHORITY_PREFIX } = require('../ssh/hosts');
 const { registerCommand, executeCommand, pickHost } = require('./command-helpers');
+const { buildSshTerminalCommand, resolveSshExecutable } = require('../ssh/terminal');
 const { homepage } = require('../../package.json');
 
 const REMOTE_SSH_EXTENSION_ID = 'ms-vscode-remote.remote-ssh';
@@ -27,6 +29,35 @@ async function connect(vscode, app, node, newWindow) {
     } else {
         await vscode.commands.executeCommand('vscode.newWindow', { remoteAuthority: authority, reuseWindow: !newWindow });
     }
+}
+
+/**
+ * Open an interactive `ssh` session to a host (or one of its folders) in VS Code's terminal.
+ * The terminal runs on this computer, where the SSH configuration and keys are.
+ */
+async function openTerminal(vscode, app, node) {
+    const alias = await pickHost(vscode, app, node);
+    if (!alias || !isValidHostAlias(alias)) return;
+    if (!app.sshConfig.hasAlias(alias) && app.store.readRemoteTargets()[alias]) {
+        throw new Error('Import Missing SSH Hosts first, then configure your local SSH authentication.');
+    }
+    const { shellPath, shellArgs } = buildSshTerminalCommand({
+        alias,
+        folder: node?.type === 'folder' ? node.folder : undefined,
+        sshPath: resolveSshExecutable(vscode),
+        configFile: app.sshConfig.configFile(),
+    });
+    const label = app.store.readOrganizer().hosts[alias]?.label || alias;
+    const terminal = vscode.window.createTerminal({
+        name: 'SSH: ' + label,
+        shellPath,
+        shellArgs,
+        // A local working directory keeps the terminal on this computer, also in remote windows.
+        cwd: vscode.Uri.file(os.homedir()),
+        iconPath: new vscode.ThemeIcon('terminal'),
+    });
+    terminal.show();
+    await app.recordRecentHost(alias);
 }
 
 /**
@@ -56,6 +87,8 @@ function registerConnectionCommands(vscode, context, app, sidebar) {
 
     register('open', (node) => connect(vscode, app, node, true));
     register('openCurrent', (node) => connect(vscode, app, node, false));
+
+    register('openTerminal', (node) => openTerminal(vscode, app, node));
 
     register('rememberCurrent', async () => {
         const uri = vscode.workspace.workspaceFolders?.[0]?.uri;
@@ -88,4 +121,4 @@ function registerConnectionCommands(vscode, context, app, sidebar) {
     register('clearSearch', () => sidebar.clearSearch());
 }
 
-module.exports = { registerConnectionCommands, rememberCurrentFolder, connect };
+module.exports = { registerConnectionCommands, rememberCurrentFolder, connect, openTerminal };

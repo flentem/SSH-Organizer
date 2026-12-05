@@ -4,7 +4,7 @@
 const { registerCommand } = require('./command-helpers');
 
 const NATIVE_ACTIONS = [
-    'openCurrent', 'open', 'addFolder', 'addGroup', 'move', 'favorite', 'rename',
+    'openCurrent', 'open', 'openTerminal', 'addFolder', 'addGroup', 'move', 'favorite', 'rename',
     'forgetHost', 'editHost', 'duplicateHost', 'deleteHost', 'removeFolder', 'deleteGroup', 'clearRecent',
 ];
 

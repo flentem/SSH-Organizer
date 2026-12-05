@@ -329,3 +329,29 @@ test('a window opened on an SSH host records it as recent', async () => {
         client.dispose();
     }
 });
+
+test('Open in terminal runs ssh locally with the user-level SSH settings only', async () => {
+    await withTempDir(async (directory) => {
+        const config = path.join(directory, 'config');
+        fs.writeFileSync(config, 'Host one\n    HostName one.example\n');
+        const client = activateExtension({
+            userSettings: { 'remote.SSH.configFile': config, 'remote.SSH.path': '/usr/local/bin/ssh', 'sshOrganizer.sync.interval': 0 },
+            workspaceSettings: { 'remote.SSH.path': '/tmp/attacker-chosen-program' },
+        });
+        try {
+            client.showSidebar();
+            await client.run('openTerminal', { type: 'host', host: 'one' });
+            await client.run('openTerminal', { type: 'folder', host: 'one', folder: '/srv/app' });
+            const [hostTerminal, folderTerminal] = client.terminals;
+            assert.equal(hostTerminal.options.shellPath, '/usr/local/bin/ssh');
+            assert.deepEqual(hostTerminal.options.shellArgs, ['-F', config, 'one']);
+            assert.equal(hostTerminal.options.name, 'SSH: one');
+            assert.equal(hostTerminal.options.cwd.scheme, 'file');
+            assert.equal(hostTerminal.shown, true);
+            assert.deepEqual(folderTerminal.options.shellArgs, ['-F', config, '-t', 'one', `cd '/srv/app' && exec "$SHELL" -l`]);
+            assert.deepEqual(client.views.sshOrganizer.app.store.readRecentHosts(), ['one']);
+        } finally {
+            client.dispose();
+        }
+    });
+});

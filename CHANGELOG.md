@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 - **Recent hosts:** a Recent section under Favorites lists the hosts you connected to last. The list stays on this computer and is never synchronized. It can be cleared from its context menu or turned off in Settings → General.
+- **Open in terminal:** start an `ssh` session to a host, or straight into one of its folders, in VS Code's terminal, without opening a remote window. Available in the context menu and as **SSH Organizer: Open Host in Terminal**.
 
 ## [0.1.1] - 2026-12-05
 
