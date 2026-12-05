@@ -374,6 +374,17 @@ test('sidebar Webview behaviour at 320px', { skip: skipReason }, async (t) => {
         await emit(page, { type: 'formResult', ok: true });
     });
 
+    await t.test('hosts with an open window show a green dot and say so on hover', async () => {
+        await sendRows([{ ...host('web'), openWindow: true }, host('db')]);
+        assert.equal(await page.locator('.row.host', { hasText: 'web.org' }).locator('.open-dot').count(), 1);
+        assert.equal(await page.locator('.row.host', { hasText: 'db.org' }).locator('.open-dot').count(), 0);
+        await page.mouse.move(300, 600);
+        await page.locator('.row.host', { hasText: 'web.org' }).hover();
+        await page.waitForTimeout(650);
+        assert.match(await page.locator('.hover-open').innerText(), /Open in a VS Code window/);
+        await page.mouse.move(300, 600);
+    });
+
     await t.test('typing selects matching rows, like a file explorer', async () => {
         const folder = { id: 'f', key: 'f', type: 'folder', label: '/srv/shop.example.com', children: [] };
         const web = { ...host('web-01', 'acme'), children: [folder] };

@@ -20,6 +20,8 @@ const STATE_KEYS = Object.freeze({
     recentHosts: 'recentHosts',
     /** When each host was last connected to (alias -> milliseconds). This computer only. */
     lastConnected: 'lastConnected',
+    /** Windows connected to SSH hosts on this computer, renewed while they are open. */
+    openWindows: 'openWindows',
 });
 
 /** Hosts whose last connection time is remembered; older entries are dropped. */
@@ -172,6 +174,21 @@ class OrganizerStore {
         const stored = this.globalState.get(STATE_KEYS.lastConnected, {});
         if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return {};
         return Object.fromEntries(Object.entries(stored).filter(([alias, time]) => isValidHostAlias(alias) && Number.isFinite(time)));
+    }
+
+    /** windowId -> { alias, folder, at } of windows that announced themselves. */
+    readOpenWindows() {
+        const stored = this.globalState.get(STATE_KEYS.openWindows, {});
+        if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return {};
+        return Object.fromEntries(Object.entries(stored).filter(([, entry]) => entry && isValidHostAlias(entry.alias)
+            && typeof entry.folder === 'string' && Number.isFinite(entry.at)));
+    }
+
+    /** Add, renew or (with `entry` undefined) remove a window's entry; stale entries are dropped. */
+    async writeWindowPresence(windowId, entry, staleAfterMs, now) {
+        const entries = Object.entries(this.readOpenWindows()).filter(([id, existing]) => id !== windowId && now - existing.at <= staleAfterMs);
+        if (entry) entries.push([windowId, entry]);
+        await this.globalState.update(STATE_KEYS.openWindows, Object.fromEntries(entries));
     }
 
     async clearRecentHosts() {

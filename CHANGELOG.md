@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 - **Last connected:** the hover card shows when you last connected to a host, for example "Last connected 2 hours ago". Stored on this computer only.
+- **Open windows:** hosts that have a VS Code window open get a green dot, and connecting to them switches to that window instead of opening another one (when that window has a folder open). Windows find each other through VS Code's local storage; nothing leaves your computer.
 - **Recent hosts:** a Recent section under Favorites lists the hosts you connected to last. The list stays on this computer and is never synchronized. It can be cleared from its context menu or turned off in Settings → General.
 - **Open in terminal:** start an `ssh` session to a host, or straight into one of its folders, in VS Code's terminal, without opening a remote window. Available in the context menu and as **SSH Organizer: Open Host in Terminal**.
 - **Copy:** copy a host's hostname, SSH alias or a ready-to-use SSH command (for example `ssh -p 2222 deploy@web-01.example.com`), or a folder's path, from the context menu.

@@ -193,7 +193,15 @@
         if (row.children.length) element.setAttribute('aria-expanded', String(expanded));
         const chevron = createElement('span', 'chev');
         if (row.children.length) chevron.append(sidebar.icon(expanded ? 'down' : 'right'));
-        element.append(chevron, rowIcon(row), createElement('span', 'label', row.label));
+        const icon = createElement('span', 'row-icon');
+        icon.append(rowIcon(row));
+        if (row.openWindow) {
+            // Small green dot on the icon: a VS Code window is connected to this host.
+            const dot = createElement('span', 'open-dot');
+            dot.setAttribute('aria-label', 'Open in a VS Code window');
+            icon.append(dot);
+        }
+        element.append(chevron, icon, createElement('span', 'label', row.label));
         if (row.warning) {
             const warningIcon = sidebar.icon('warning');
             warningIcon.classList.add('warning-indicator', row.warning);

@@ -26,6 +26,14 @@ async function connect(vscode, app, node, newWindow) {
     const authority = REMOTE_AUTHORITY_PREFIX + alias;
     // Recorded first: connecting in the current window reloads it.
     await app.recordRecentHost(alias);
+    // Another window is already connected to this host: VS Code focuses the window that has
+    // its folder open instead of opening the folder a second time.
+    const open = app.openWindows?.openWindows().get(alias);
+    if (!node?.folder && open && !open.current) {
+        const folderUri = vscode.Uri.from({ scheme: 'vscode-remote', authority, path: open.folder });
+        await vscode.commands.executeCommand('vscode.openFolder', folderUri, { forceNewWindow: true });
+        return;
+    }
     if (node?.folder) {
         const folderUri = vscode.Uri.from({ scheme: 'vscode-remote', authority, path: node.folder });
         await vscode.commands.executeCommand('vscode.openFolder', folderUri, { forceNewWindow: newWindow });

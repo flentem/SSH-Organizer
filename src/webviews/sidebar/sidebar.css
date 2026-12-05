@@ -347,6 +347,24 @@ main {
     min-height: 80px;
 }
 
+/* Row icon, with a green dot when a VS Code window is connected to the host. */
+.row-icon {
+    position: relative;
+    display: inline-flex;
+    flex: none;
+}
+
+.open-dot {
+    position: absolute;
+    right: -2px;
+    bottom: -1px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--vscode-charts-green, #4ade80);
+    box-shadow: 0 0 0 1.5px var(--vscode-sideBar-background, #181818);
+}
+
 /* The note and warning icons make way for the row buttons on hover and focus. */
 .row:hover .note-indicator,
 .row:focus-within .note-indicator,
@@ -388,6 +406,11 @@ main {
     color: var(--vscode-descriptionForeground);
     font-family: var(--vscode-editor-font-family, monospace);
     overflow-wrap: anywhere;
+}
+
+.hover-open {
+    margin-top: 2px;
+    color: var(--vscode-charts-green, #4ade80);
 }
 
 .hover-time {

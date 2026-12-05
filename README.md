@@ -20,6 +20,7 @@ SSH Organizer works with the SSH configuration you already have. Connections sti
 - **All your hosts in one place.** Your hosts from `~/.ssh/config` appear in the sidebar automatically. Search them by name, address or folder.
 - **Groups and favorites.** Put hosts into groups and subgroups, for example per customer, project or environment. Pin the ones you use most.
 - **Recent hosts.** The hosts you connected to last are always one click away.
+- **See what's open.** A green dot marks hosts that already have a VS Code window, and connecting switches to that window.
 - **Open in terminal.** Need to run one command? Open an `ssh` session in VS Code's terminal instead of a full remote window, optionally straight into a project folder.
 - **Copy details.** Copy a hostname, alias, folder path or a ready-to-use `ssh` command to share with a colleague.
 - **Find hosts by typing.** Click in the list and start typing a name, like in a file explorer: `w` jumps to the first host starting with "w", `web-0` narrows it down. Arrow keys move through the list.

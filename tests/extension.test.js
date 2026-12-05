@@ -689,3 +689,31 @@ test('an old SSH Organizer installed next to this one triggers a warning', async
     await warnAboutLegacyExtensions(fake.vscode);
     assert.deepEqual(opened, [['local-private.ssh-organizer']]);
 });
+
+test('hosts with a window open elsewhere get a dot, and connecting switches to that window', async () => {
+    const shared = { globalStorage: new Map(), secretStorage: new Map() };
+    const remote = activateExtension({ ...shared, workspaceFolders: [{ uri: { scheme: 'vscode-remote', authority: 'ssh-remote+web-1', path: '/srv/site' } }] });
+    const local = activateExtension({ ...shared });
+    try {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        const sidebar = local.showSidebar();
+        const { app } = local.views.sshOrganizer;
+        const row = sidebar.messages.filter((m) => m.type === 'data').at(-1).rows.find((candidate) => candidate.alias === 'web-1');
+        assert.equal(row.openWindow, true);
+
+        const opened = [];
+        local.commands.set('vscode.openFolder', (uri, options) => opened.push([uri.toString(), options]));
+        local.commands.set('vscode.newWindow', () => opened.push(['new window']));
+        await local.run('openCurrent', { type: 'host', host: 'web-1' });
+        assert.deepEqual(opened, [['vscode-remote://ssh-remote+web-1/srv/site', { forceNewWindow: true }]]);
+
+        // A closed window disappears; stale entries (crashed windows) are ignored.
+        remote.dispose();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        assert.equal(app.openWindows.openWindows().has('web-1'), false);
+        await app.store.writeWindowPresence('crashed', { alias: 'db-1', folder: '/', at: Date.now() - 10 * 60 * 1000 }, 10 * 60 * 1000 + 1000, Date.now());
+        assert.equal(app.openWindows.openWindows().has('db-1'), false);
+    } finally {
+        local.dispose();
+    }
+});

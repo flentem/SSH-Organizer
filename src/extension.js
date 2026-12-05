@@ -31,6 +31,7 @@ const { registerImportCommands } = require('./commands/import-commands');
 const { hostAliasFromRemoteUri, isValidIdentityFile } = require('./ssh/hosts');
 const { createConnectionWarning } = require('./connection-warning');
 const { warnAboutLegacyExtensions } = require('./legacy-extensions');
+const { createOpenWindowTracker } = require('./open-windows');
 const { version } = require('../package.json');
 
 /** @param {import('vscode').ExtensionContext} context */
@@ -55,6 +56,7 @@ function activate(context) {
     });
     app.syncEngine = syncEngine;
     app.sync = syncController;
+    app.openWindows = createOpenWindowTracker(vscode, app);
 
     const hosts = createHostService(app);
     const formHandlers = {
@@ -92,6 +94,7 @@ function activate(context) {
     context.subscriptions.push(
         settingsPanel,
         syncController,
+        app.openWindows,
         app.onDidChange(() => {
             sidebar.render();
             settingsPanel.update();

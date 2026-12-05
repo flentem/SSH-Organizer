@@ -24,6 +24,8 @@ class OrganizerApp {
         this.searchText = '';
         /** @type {import('./sync/controller').SyncController} assigned during activation */
         this.sync = undefined;
+        /** @type {ReturnType<import('./open-windows').createOpenWindowTracker> | undefined} assigned during activation */
+        this.openWindows = undefined;
         /** @type {ReturnType<import('./sync/engine').createSyncEngine>} assigned during activation */
         this.syncEngine = undefined;
         this.changeListeners = new Set();

@@ -66,9 +66,10 @@ function resolveColor(organizer, node, inheritColors) {
  * @param {{ favorites: boolean, showRecent?: boolean, inheritColors: boolean }} options.preferences
  * @param {string[]} [options.recentHosts] recently connected aliases, most recent first
  * @param {Record<string, number>} [options.lastConnected] alias -> time of the last connection
+ * @param {Set<string>} [options.openAliases] hosts with a VS Code window open on this computer
  * @returns {{ rows: object[], nodesById: Map<string, object> }}
  */
-function buildSidebarRows({ organizer, catalog, filter, preferences, recentHosts = [], lastConnected = {} }) {
+function buildSidebarRows({ organizer, catalog, filter, preferences, recentHosts = [], lastConnected = {}, openAliases = new Set() }) {
     const metadataOf = (alias) => organizer.hosts[alias] || {};
     const displayName = (alias) => metadataOf(alias).label || alias;
     const sortHosts = (aliases) => aliases.sort((a, b) => displayName(a).localeCompare(displayName(b)));
@@ -159,6 +160,7 @@ function buildSidebarRows({ organizer, catalog, filter, preferences, recentHosts
             alias: isHost ? node.host : undefined,
             note: isHost ? metadata.note : undefined,
             lastConnected: isHost ? lastConnected[node.host] : undefined,
+            openWindow: isHost && openAliases.has(node.host),
             link: isHost ? metadata.link : undefined,
             target: isHost ? (catalog.localTargets[node.host] || catalog.remoteTargets[node.host] || {}) : undefined,
             sshOptions: isHost ? pickSshOptions(catalog.localOptions?.[node.host]) : undefined,
