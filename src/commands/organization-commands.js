@@ -11,6 +11,8 @@ const {
     isRemoteFolderInput,
     requireRemoteFolder,
     requireColorOrNull,
+    requireNote,
+    requireLink,
 } = require('../organization/user-input');
 const { registerCommand, confirmModal, pickHost, pickGroup } = require('./command-helpers');
 
@@ -69,6 +71,19 @@ function createOrganizationFormHandlers(app) {
         async color(node, value) {
             const color = requireColorOrNull(value) || undefined;
             await app.updateOrganizer((organizer) => grouping.setNodeColor(organizer, node, color));
+        },
+
+        /** Save a host's note and link; empty values remove them. */
+        async notes(node, value) {
+            const note = requireNote(value?.note);
+            const link = requireLink(value?.link);
+            await app.updateOrganizer((organizer) => {
+                const metadata = grouping.ensureHost(organizer, node.host);
+                if (note) metadata.note = note;
+                else delete metadata.note;
+                if (link) metadata.link = link;
+                else delete metadata.link;
+            });
         },
     };
 }
@@ -176,6 +191,13 @@ function registerOrganizationCommands(vscode, context, app) {
         if (!node?.host) return;
         const { dissolve } = app.store.readDragSettings();
         await app.updateOrganizer((organizer) => grouping.forgetHost(organizer, node.host, dissolve));
+    });
+
+    register('openLink', async (node) => {
+        const alias = await pickHost(vscode, app, node);
+        const link = alias && app.store.readOrganizer().hosts[alias]?.link;
+        if (!link) throw new Error('This host has no link. Add one with Notes and link.');
+        await vscode.env.openExternal(vscode.Uri.parse(requireLink(link)));
     });
 
     register('addHost', async () => {

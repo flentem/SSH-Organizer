@@ -167,13 +167,14 @@
         element.setAttribute('role', 'treeitem');
         element.style.paddingLeft = ROW_BASE_PADDING + depth * ROW_INDENT + 'px';
         element.tabIndex = 0;
-        element.title = row.description ? row.label + ' — ' + row.description : row.label;
+        element.title = (row.description ? row.label + ' — ' + row.description : row.label) + (row.note ? '\n\n' + row.note : '');
         if (state.rowActions[row.type]) {
             // Read by VS Code to show the native context menu contributed in package.json.
             element.setAttribute('data-vscode-context', JSON.stringify({
                 webviewSection: 'sshOrganizerRow',
                 sshOrganizerKind: row.type,
                 sshOrganizerNode: row.id,
+                sshOrganizerHasLink: Boolean(row.link),
                 preventDefaultContextMenuItems: true,
             }));
         }
@@ -183,6 +184,12 @@
         const chevron = createElement('span', 'chev');
         if (row.children.length) chevron.append(sidebar.icon(expanded ? 'down' : 'right'));
         element.append(chevron, rowIcon(row), createElement('span', 'label', row.label));
+        if (row.note) {
+            const noteIcon = sidebar.icon('note');
+            noteIcon.classList.add('note-indicator');
+            noteIcon.setAttribute('aria-label', 'Has a note');
+            element.append(noteIcon);
+        }
         if (row.missing) element.append(createElement('span', 'muted', '↓'));
         element.append(rowButtons(row, element));
 

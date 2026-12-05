@@ -494,3 +494,37 @@ test('multi-selection actions change every selected row; destructive ones ask on
         }
     });
 });
+
+test('notes and links: saved by form, searchable, synchronized, and links open in the browser', async () => {
+    await withTempDir(async (directory) => {
+        const config = path.join(directory, 'config');
+        fs.writeFileSync(config, 'Host web\n    HostName web.example.com\nHost db\n    HostName db.example.com\n');
+        const client = openWindow(config);
+        const webRow = JSON.stringify(['host', 'web', '']);
+        try {
+            await client.submitForm('notes', webRow, { note: 'Customer: Acme\nPlesk on port 8443  \n', link: ' https://web.example.com:8443 ' });
+            assert.deepEqual(client.organizer().hosts.web, { note: 'Customer: Acme\nPlesk on port 8443', link: 'https://web.example.com:8443' });
+            assert.equal(client.app.localSnapshot().hosts.web.note, 'Customer: Acme\nPlesk on port 8443');
+
+            await assert.rejects(client.submitForm('notes', webRow, { note: '', link: 'javascript:alert(1)' }), /https:\/\//);
+            await assert.rejects(client.submitForm('notes', webRow, { note: 'x'.repeat(2001), link: '' }), /2000 characters/);
+
+            await client.sidebar.receive({ type: 'search', q: 'plesk' });
+            const data = client.sidebar.messages.filter((message) => message.type === 'data').at(-1);
+            assert.deepEqual(data.rows.map((row) => row.alias), ['web']);
+            assert.equal(data.rows[0].link, 'https://web.example.com:8443');
+
+            await client.sidebar.receive({ type: 'action', action: 'openLink', id: webRow });
+            await client.waitFor(() => client.openedExternal.length === 1, 'link opened');
+            assert.equal(client.openedExternal[0], 'https://web.example.com:8443');
+
+            // Empty values remove the note and link.
+            await client.submitForm('notes', webRow, { note: '  ', link: '' });
+            assert.deepEqual(client.organizer().hosts.web, {});
+            const result = await client.run('openLink', { type: 'host', host: 'web' });
+            assert.match(result.error, /no link/);
+        } finally {
+            client.dispose();
+        }
+    });
+});

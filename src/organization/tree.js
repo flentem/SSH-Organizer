@@ -73,6 +73,8 @@ function buildSidebarRows({ organizer, catalog, filter, preferences, recentHosts
             catalog.localTargets[alias]?.hostname,
             catalog.remoteTargets[alias]?.hostname,
             metadataOf(alias).label,
+            metadataOf(alias).note,
+            metadataOf(alias).link,
             ...(metadataOf(alias).folders || []),
         ];
         return searchable.some((value) => String(value || '').toLowerCase().includes(filter));
@@ -148,6 +150,8 @@ function buildSidebarRows({ organizer, catalog, filter, preferences, recentHosts
             label: labelOf(node),
             description: isHost && metadata.label ? node.host : '',
             alias: isHost ? node.host : undefined,
+            note: isHost ? metadata.note : undefined,
+            link: isHost ? metadata.link : undefined,
             target: isHost ? (catalog.localTargets[node.host] || catalog.remoteTargets[node.host] || {}) : undefined,
             missing: isHost && !catalog.localAliases.has(node.host) && Boolean(catalog.remoteTargets[node.host]),
             color: resolveColor(organizer, node, preferences.inheritColors),

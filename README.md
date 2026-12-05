@@ -25,6 +25,7 @@ SSH Organizer works with the SSH configuration you already have. Connections sti
 - **Find hosts by typing.** Click in the list and start typing a name, like in a file explorer: `w` jumps to the first host starting with "w", `web-0` narrows it down. Arrow keys move through the list.
 - **Select several at once.** Ctrl/Cmd+click or Shift+click to move, color, favorite or delete several hosts in one go.
 - **Drag and drop.** Drag a host onto another host to create a group, onto a group to move it there, or along the guide lines to move it up or down a level.
+- **Notes and links.** Keep a note per host (customer contact, what runs there, quirks) and a link to its admin panel or website. Notes are searchable and synchronized with your other computers.
 - **Names and colors.** Show a friendly name instead of the SSH alias, and color-code groups, hosts and folders.
 - **Project folders.** Save the folders you work in on each server, and open them straight from the sidebar.
 - **Add and edit hosts.** Add a new server, or edit, duplicate or delete one, without opening your SSH config. A backup of the file is made before every change.

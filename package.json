@@ -262,6 +262,16 @@
         "category": "SSH Organizer"
       },
       {
+        "command": "sshOrganizer.native.openLink",
+        "title": "Open Link",
+        "category": "SSH Organizer"
+      },
+      {
+        "command": "sshOrganizer.native.notes",
+        "title": "Notes and Link…",
+        "category": "SSH Organizer"
+      },
+      {
         "command": "sshOrganizer.native.addFolder",
         "title": "Add Remote Folder",
         "category": "SSH Organizer"
@@ -498,6 +508,16 @@
           "command": "sshOrganizer.native.copyPath",
           "when": "webviewId == sshOrganizer && webviewSection == sshOrganizerRow && sshOrganizerKind == folder",
           "group": "2_copy@1"
+        },
+        {
+          "command": "sshOrganizer.native.openLink",
+          "when": "webviewId == sshOrganizer && webviewSection == sshOrganizerRow && sshOrganizerKind == host && sshOrganizerHasLink",
+          "group": "1_connection@6"
+        },
+        {
+          "command": "sshOrganizer.native.notes",
+          "when": "webviewId == sshOrganizer && webviewSection == sshOrganizerRow && sshOrganizerKind == host",
+          "group": "3_organize@5"
         }
       ],
       "sshOrganizer.native.colors": [
@@ -681,6 +701,14 @@
         },
         {
           "command": "sshOrganizer.native.copyPath",
+          "when": "false"
+        },
+        {
+          "command": "sshOrganizer.native.openLink",
+          "when": "false"
+        },
+        {
+          "command": "sshOrganizer.native.notes",
           "when": "false"
         }
       ],

@@ -326,6 +326,18 @@ main {
     margin-left: auto;
 }
 
+.formbox textarea {
+    resize: vertical;
+    min-height: 80px;
+}
+
+/* Small icon after the name of hosts that have a note; the note is in the tooltip. */
+.note-indicator {
+    width: 12px;
+    height: 12px;
+    opacity: .6;
+}
+
 /* "3 selected" heading of the multi-selection menu. */
 .menu-title,
 .menu-empty {
@@ -390,7 +402,8 @@ main {
 }
 
 .formbox input,
-.formbox select {
+.formbox select,
+.formbox textarea {
     width: 100%;
     padding: 6px;
     background: var(--vscode-input-background);
@@ -401,7 +414,8 @@ main {
 }
 
 .formbox input:focus,
-.formbox select:focus {
+.formbox select:focus,
+.formbox textarea:focus {
     outline-color: var(--vscode-focusBorder);
 }
 

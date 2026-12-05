@@ -284,6 +284,31 @@ test('sidebar Webview behaviour at 320px', { skip: skipReason }, async (t) => {
         await page.keyboard.press('Escape');
     });
 
+    await t.test('notes and links: form, note icon with tooltip, link item only when set', async () => {
+        await sendRows([{ ...host('web'), note: 'Customer: Acme', link: 'https://admin.example.com' }, host('db')]);
+        const web = page.locator('.row.host', { hasText: 'web.org' });
+        assert.equal(await web.locator('.note-indicator').count(), 1);
+        assert.match(await web.getAttribute('title'), /Customer: Acme/);
+        assert.equal(await page.locator('.row.host', { hasText: 'db.org' }).locator('.note-indicator').count(), 0);
+
+        const menuItems = () => page.locator('.menu:not(.sub) > button').allInnerTexts();
+        await page.locator('.row.host', { hasText: 'db.org' }).click({ button: 'right' });
+        assert.ok(!(await menuItems()).includes('Open link'));
+        await page.keyboard.press('Escape');
+
+        await web.click({ button: 'right' });
+        assert.ok((await menuItems()).includes('Open link'));
+        await page.getByRole('button', { name: 'Notes and link' }).click();
+        assert.equal(await page.locator('.formbox textarea').inputValue(), 'Customer: Acme');
+        await page.locator('.formbox textarea').fill('Line one\nLine two');
+        await page.getByText('Link (optional)').locator('input').fill('https://panel.example.com');
+        await clearMessages();
+        await page.getByRole('button', { name: 'Save', exact: true }).click();
+        assert.deepEqual((await messages()).filter((m) => m.type === 'form'),
+            [{ type: 'form', action: 'notes', id: 'web', value: { note: 'Line one\nLine two', link: 'https://panel.example.com' } }]);
+        await emit(page, { type: 'formResult', ok: true });
+    });
+
     await t.test('typing selects matching rows, like a file explorer', async () => {
         const folder = { id: 'f', key: 'f', type: 'folder', label: '/srv/shop.example.com', children: [] };
         const web = { ...host('web-01', 'acme'), children: [folder] };

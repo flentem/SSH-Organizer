@@ -24,10 +24,12 @@ const LIMITS = Object.freeze({
     nameLength: 200,
     aliasLength: 255,
     pathLength: 4096,
+    noteLength: 2000,
+    linkLength: 2048,
 });
 
 const GROUP_FIELDS = ['id', 'name', 'parent', 'color', 'automatic'];
-const HOST_FIELDS = ['group', 'color', 'favorite', 'label', 'folders', 'folderColors'];
+const HOST_FIELDS = ['group', 'color', 'favorite', 'label', 'folders', 'folderColors', 'note', 'link'];
 
 /** Hex colors, plus the theme color names written by early versions. */
 function isValidColor(color) {
@@ -38,6 +40,23 @@ function isValidColor(color) {
 /** Remote folders are POSIX paths, also on Windows servers (`/C:/Users/...`). */
 function isValidRemoteFolder(folder) {
     return isSafeText(folder, LIMITS.pathLength) && folder.startsWith('/');
+}
+
+/** A free-text note: several lines allowed, other control characters not. */
+function isValidNote(note) {
+    return typeof note === 'string'
+        && note.length <= LIMITS.noteLength
+        && !/[\u0000-\u0008\u000b-\u001f\u007f]/.test(note);
+}
+
+/** A web address to open from the sidebar; only http and https are allowed. */
+function isValidLink(link) {
+    if (!isSafeText(link, LIMITS.linkLength) || /\s/.test(link)) return false;
+    try {
+        return ['http:', 'https:'].includes(new URL(link).protocol);
+    } catch {
+        return false;
+    }
 }
 
 function isOptional(value, check) {
@@ -70,7 +89,9 @@ function isValidHostMetadata(metadata, groupIds) {
         && isOptional(metadata.favorite, (value) => typeof value === 'boolean')
         && isOptional(metadata.label, (value) => isSafeText(value, LIMITS.nameLength))
         && isOptional(metadata.folders, isValidFolderList)
-        && isOptional(metadata.folderColors, isValidFolderColorList);
+        && isOptional(metadata.folderColors, isValidFolderColorList)
+        && isOptional(metadata.note, isValidNote)
+        && isOptional(metadata.link, isValidLink);
 }
 
 function isValidSnapshotAlias(alias) {
@@ -146,4 +167,4 @@ function hashSnapshot(value) {
     return crypto.createHash('sha256').update(JSON.stringify(canonicalize(value))).digest('hex');
 }
 
-module.exports = { LIMITS, validateSnapshot, hashSnapshot, isValidColor, isValidRemoteFolder };
+module.exports = { LIMITS, validateSnapshot, hashSnapshot, isValidColor, isValidRemoteFolder, isValidNote, isValidLink };

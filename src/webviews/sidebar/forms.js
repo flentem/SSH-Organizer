@@ -14,6 +14,7 @@
         newHost: 'Add SSH host',
         editHost: 'Edit SSH connection',
         duplicateHost: 'Duplicate connection',
+        notes: 'Notes and link',
     };
 
     /** Label of the single text field used by the simple forms. */
@@ -122,6 +123,20 @@
                 return () => ({ alias: alias.value, hostname: hostname.value, user: user.value, port: Number(port.value) });
             }
 
+            if (action === 'notes') {
+                form.append(createElement('p', 'hint', 'For example the customer contact, what runs on this server, or its admin panel. Synchronized with your other computers, encrypted.'));
+                const noteLabel = createElement('label', '', 'Note');
+                const note = createElement('textarea');
+                note.rows = 6;
+                note.maxLength = 2000;
+                note.value = node.note || '';
+                noteLabel.append(note);
+                form.append(noteLabel);
+                const link = addField('Link (optional)', node.link || '', 'url');
+                link.placeholder = 'https://admin.example.com';
+                return () => ({ note: note.value, link: link.value });
+            }
+
             if (action === 'move') {
                 const select = createGroupSelect();
                 select.setAttribute('aria-label', 'Group');
@@ -178,7 +193,7 @@
                 error.textContent = action === 'newHost' ? 'Adding host…' : 'Saving…';
                 postForm(action, node, readValue());
             };
-            form.querySelector('input, select')?.focus();
+            form.querySelector('input, select, textarea')?.focus();
         }
 
         /**

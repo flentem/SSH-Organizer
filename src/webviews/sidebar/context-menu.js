@@ -12,6 +12,8 @@
         openCurrent: 'Connect in current window',
         open: 'Connect in new window',
         openTerminal: 'Open in terminal',
+        openLink: 'Open link',
+        notes: 'Notes and link',
         editHost: 'Edit SSH connection',
         duplicateHost: 'Duplicate connection',
         addFolder: 'Add remote folder',
@@ -35,6 +37,8 @@
         openCurrent: 'connect',
         open: 'open',
         openTerminal: 'terminal',
+        openLink: 'link',
+        notes: 'note',
         editHost: 'edit',
         duplicateHost: 'copy',
         addFolder: 'add',
@@ -71,7 +75,7 @@
     const COPY_ACTIONS = ['copyHostname', 'copyAlias', 'copySshCommand', 'copyPath'];
 
     /** Actions that open a form in the sidebar instead of running directly. */
-    const FORM_ACTIONS = ['addGroup', 'rename', 'addFolder', 'move', 'editHost', 'duplicateHost'];
+    const FORM_ACTIONS = ['addGroup', 'rename', 'addFolder', 'move', 'editHost', 'duplicateHost', 'notes'];
 
     const PALETTE = [
         ['Blue', '#60a5fa'],
@@ -278,7 +282,8 @@
             event.preventDefault();
             event.stopPropagation();
             close();
-            const actions = state.rowActions[node.type] || [];
+            // "Open link" is only offered for hosts that have one.
+            const actions = (state.rowActions[node.type] || []).filter((action) => action !== 'openLink' || node.link);
             if (!actions.length) return;
             menu = createElement('div', 'menu');
             const copyActions = actions.filter((action) => COPY_ACTIONS.includes(action));
