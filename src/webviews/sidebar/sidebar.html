@@ -10,13 +10,15 @@
     <header>
         <div class="search">
             <span id="searchIcon"></span>
-            <input id="q" placeholder="Search hosts, sites, folders…" aria-label="Search hosts" autocomplete="off">
+            <input id="q" placeholder="Search hosts, folders, #tags…" aria-label="Search hosts" autocomplete="off">
             <button id="clear" title="Clear search" aria-label="Clear search">×</button>
         </div>
         <div class="status">
             <span id="status" role="status">Loading…</span>
             <button id="newHost" title="Add SSH host"></button>
             <button id="group" title="Create group"></button>
+            <button id="tagFilter" title="Filter by tag" aria-haspopup="menu"></button>
+            <button id="sort" title="Sort hosts" aria-haspopup="menu"></button>
             <button id="sync" title="Sync now"></button>
             <button id="refresh" title="Refresh"></button>
             <button id="settings" title="Open SSH Organizer settings"></button>
@@ -31,6 +33,7 @@
     <script nonce="{{nonce}}" src="{{asset:sidebar/forms.js}}"></script>
     <script nonce="{{nonce}}" src="{{asset:sidebar/drag-and-drop.js}}"></script>
     <script nonce="{{nonce}}" src="{{asset:sidebar/keyboard-navigation.js}}"></script>
+    <script nonce="{{nonce}}" src="{{asset:sidebar/hover-card.js}}"></script>
     <script nonce="{{nonce}}" src="{{asset:sidebar/sidebar.js}}"></script>
 </body>
 </html>

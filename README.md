@@ -16,35 +16,55 @@ SSH Organizer works with the SSH configuration you already have. Connections sti
 
 ## Features
 
+- **Quick Connect.** Press `Ctrl+Alt+S` (macOS: `Ctrl+Cmd+S`), type a few letters of a host, group or folder, and press Enter.
 - **All your hosts in one place.** Your hosts from `~/.ssh/config` appear in the sidebar automatically. Search them by name, address or folder.
 - **Groups and favorites.** Put hosts into groups and subgroups, for example per customer, project or environment. Pin the ones you use most.
+- **Recent hosts.** The hosts you connected to last are always one click away.
+- **See what's open.** A green dot marks hosts that already have a VS Code window, and connecting switches to that window.
+- **Open in terminal.** Need to run one command? Open an `ssh` session in VS Code's terminal instead of a full remote window, optionally straight into a project folder.
+- **Saved commands.** Keep one-click commands per server (restart a service, tail a log) and run them in a terminal.
+- **Reachability check (optional).** See at a glance which servers don't answer: a red dot marks them.
+- **Port forwards.** Save tunnels to a server's database or admin panel and start them with one click.
+- **Copy details.** Copy a hostname, alias, folder path or a ready-to-use `ssh` command, or a whole group as SSH config to share with a colleague.
 - **Find hosts by typing.** Click in the list and start typing a name, like in a file explorer: `w` jumps to the first host starting with "w", `web-0` narrows it down. Arrow keys move through the list.
-- **Drag and drop.** Drag a host onto another host to create a group, onto a group to move it there, or along the guide lines to move it up or down a level.
+- **Select several at once.** Ctrl/Cmd+click or Shift+click to move, color, favorite or delete several hosts in one go, or drag them all at once.
+- **Sort your way.** By name, newest or oldest first, or in your own order by dragging.
+- **Drag and drop.** Drag a host onto another host to create a group, onto a group to move it there, or along the guide lines to move it up or down a level. Drag groups to reorder or nest them.
+- **Colored tags.** Define tags with colors in the settings, add them with a right-click, and filter the list with the tag button or `#php8` in the search box.
+- **Notes and links.** Keep a note per host (customer contact, what runs there, quirks) and a link to its admin panel or website. Notes are searchable and synchronized with your other computers.
+- **Production warnings.** Mark a group as *Caution* or *Danger*, and every window connected to one of its servers shows a yellow or red banner in the status bar.
 - **Names and colors.** Show a friendly name instead of the SSH alias, and color-code groups, hosts and folders.
 - **Project folders.** Save the folders you work in on each server, and open them straight from the sidebar.
 - **Add and edit hosts.** Add a new server, or edit, duplicate or delete one, without opening your SSH config. A backup of the file is made before every change.
 - **Sync between computers (optional).** Keep the same organization on your laptop and desktop, end-to-end encrypted, using storage you choose.
+- **SSH config health check.** Spot broken permissions, duplicate hosts, missing key files and a misplaced `Host *` in the Problems panel.
+- **Import from other tools.** Bring your sessions from PuTTY, MobaXterm or another SSH config file (for example a Termius export). MobaXterm folders become groups.
 - **Backups, import and export.** Restore an earlier state, or move your setup to another computer.
 
 ## Getting started
+
+After installing, VS Code shows a short walkthrough. You can open it again at any time with **SSH Organizer: Get Started**.
 
 1. Make sure you can connect to your servers with Remote - SSH. SSH Organizer installs it for you if needed.
 2. Click the **SSH Organizer** icon in the activity bar. Your hosts appear in the list.
 3. **Double-click a host** (or select it and press Enter) to connect. **Right-click** for more options: connect in a new window, add a folder, rename, change the color, edit or delete.
 4. Use the buttons at the top to add a host, create a group, sync, refresh or open the settings.
+5. Anywhere in VS Code, press `Ctrl+Alt+S` (macOS: `Ctrl+Cmd+S`) for **Quick Connect**. You can change the shortcut in **Keyboard Shortcuts**.
 
 ### Adding a host
 
-Click **Add SSH host** at the top of the sidebar and fill in a name, address, and optionally a username, port, group and folder. SSH Organizer adds a simple entry to your SSH configuration, for example:
+Click **Add SSH host** at the top of the sidebar and fill in a name, address, and optionally a username, port, group and folder. Under **Key file and jump host** you can also pick the SSH key to use and a jump host (bastion) to connect through. SSH Organizer adds an entry to your SSH configuration, for example:
 
 ```ssh-config
 Host web-01
     HostName web-01.example.com
     User deploy
     Port 2222
+    IdentityFile ~/.ssh/id_ed25519
+    ProxyJump bastion
 ```
 
-Existing hosts are never overwritten. For SSH keys, jump hosts and other advanced options, edit your SSH configuration as usual: **SSH Organizer: Open SSH Configuration**.
+Existing hosts are never overwritten, and editing a host only changes the fields you changed. The key file and jump host stay in this computer's SSH configuration and are not synchronized; SSH Organizer only stores the path to your key, never the key itself. For other advanced options, edit your SSH configuration as usual: **SSH Organizer: Open SSH Configuration**.
 
 ## Sync between computers
 
@@ -88,6 +108,7 @@ The cloud icon at the top of the sidebar shows the sync status. Hover over it fo
 
 - **No tracking.** SSH Organizer collects no telemetry or usage data.
 - **No accounts.** There's no sign-up and no SSH Organizer server.
+- **No hidden connections.** SSH Organizer only connects to the sync storage you choose and, if you turn on the reachability check, to your servers' SSH ports.
 - **Your storage, your keys.** Synced data is end-to-end encrypted. Storage passwords and your master key are kept in your operating system's secure credential store.
 - **Good to know:** the organization data on your own computer, and files you export, are **not** encrypted. Treat exported files like any other sensitive configuration.
 

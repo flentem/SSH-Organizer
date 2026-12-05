@@ -147,7 +147,93 @@ function setNodeColor(organizer, node, color) {
     if (color) metadata.folderColors.push({ path: node.folder, color });
 }
 
+/**
+ * The connection warning that applies to a host: the nearest group up the hierarchy that
+ * has one. @returns {{ level: 'caution' | 'danger', group: object } | null}
+ */
+function connectionWarningFor(organizer, alias) {
+    const seen = new Set();
+    let group = findGroup(organizer, organizer.hosts[alias]?.group);
+    while (group && !seen.has(group.id)) {
+        seen.add(group.id);
+        if (group.warning) return { level: group.warning, group };
+        group = group.parent ? findGroup(organizer, group.parent) : null;
+    }
+    return null;
+}
+
+/** True when `groupId` is `ancestorId` or one of its subgroups (at any depth). */
+function isWithinGroup(organizer, groupId, ancestorId) {
+    const seen = new Set();
+    let current = findGroup(organizer, groupId);
+    while (current && !seen.has(current.id)) {
+        if (current.id === ancestorId) return true;
+        seen.add(current.id);
+        current = current.parent ? findGroup(organizer, current.parent) : null;
+    }
+    return false;
+}
+
+/**
+ * Move a group: next to a sibling (`before`/`after` another group), into another group
+ * (`inside`, as its last subgroup), or to the end of the top level (`root`). The order of
+ * groups with the same parent is their order in `organizer.groups`.
+ * @param {{ groups: object[] }} organizer
+ * @param {string} groupId
+ * @param {{ position: 'before' | 'after' | 'inside' | 'root', targetId?: string }} placement
+ * @returns {boolean} whether the group moved
+ */
+function moveGroup(organizer, groupId, { position, targetId }) {
+    const group = findGroup(organizer, groupId);
+    if (!group) return false;
+    const target = position === 'root' ? null : findGroup(organizer, targetId);
+    if (position !== 'root' && (!target || target.id === group.id)) return false;
+    // A group cannot be moved into itself or one of its subgroups.
+    if (target && isWithinGroup(organizer, target.id, group.id)) return false;
+
+    const parent = position === 'root' ? null : position === 'inside' ? target.id : target.parent || null;
+    organizer.groups = organizer.groups.filter((candidate) => candidate !== group);
+    group.parent = parent;
+    if (position === 'before' || position === 'after') {
+        const index = organizer.groups.indexOf(target);
+        organizer.groups.splice(position === 'before' ? index : index + 1, 0, group);
+    } else {
+        organizer.groups.push(group);
+    }
+    return true;
+}
+
+/**
+ * Find or create nested groups by name, e.g. ['Customers', 'Acme'].
+ * @returns {string | null} id of the innermost group; null for an empty path
+ */
+function ensureGroupPath(organizer, names, createId) {
+    let parent = null;
+    for (const name of names) {
+        let group = organizer.groups.find((candidate) => (candidate.parent || null) === parent && candidate.name === name);
+        if (!group) {
+            group = { id: createId(), name, parent };
+            organizer.groups.push(group);
+        }
+        parent = group.id;
+    }
+    return parent;
+}
+
+/** Set (`caution`/`danger`) or clear (null) a group's connection warning. */
+function setGroupWarning(organizer, groupId, level) {
+    const group = findGroup(organizer, groupId);
+    if (!group) return;
+    if (level) group.warning = level;
+    else delete group.warning;
+}
+
 module.exports = {
+    moveGroup,
+    isWithinGroup,
+    ensureGroupPath,
+    connectionWarningFor,
+    setGroupWarning,
     UNNAMED_GROUP,
     ensureHost,
     findGroup,

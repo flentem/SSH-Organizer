@@ -10,8 +10,12 @@
 //   commands/               VS Code commands, grouped by area
 const vscode = require('vscode');
 const crypto = require('crypto');
+const os = require('os');
+const path = require('path');
 const { OrganizerApp } = require('./app');
-const { moveHost } = require('./organization/grouping');
+const { moveHost, moveGroup } = require('./organization/grouping');
+const { requireTagDefinitions, saveTagDefinitions } = require('./organization/tags');
+const { SORT_ORDERS, hostComparator, placeHosts } = require('./organization/host-order');
 const { createSyncEngine } = require('./sync/engine');
 const { SyncController } = require('./sync/controller');
 const { SidebarViewProvider, VIEW_ID } = require('./webviews/sidebar/sidebar-view');
@@ -22,6 +26,18 @@ const { registerConnectionCommands, rememberCurrentFolder } = require('./command
 const { registerOrganizationCommands, createOrganizationFormHandlers, addExistingAlias } = require('./commands/organization-commands');
 const { registerSyncCommands } = require('./commands/sync-commands');
 const { registerNativeMenuCommands } = require('./commands/native-menu-commands');
+const { registerCopyCommands } = require('./commands/copy-commands');
+const { registerQuickConnect } = require('./commands/quick-connect');
+const { createBulkActionHandler } = require('./commands/bulk-actions');
+const { registerImportCommands } = require('./commands/import-commands');
+const { registerSavedCommands } = require('./commands/saved-commands');
+const { registerPortForwards } = require('./commands/port-forwards');
+const { registerConfigCheck } = require('./commands/config-check-commands');
+const { hostAliasFromRemoteUri, isValidIdentityFile } = require('./ssh/hosts');
+const { createConnectionWarning } = require('./connection-warning');
+const { warnAboutLegacyExtensions } = require('./legacy-extensions');
+const { createOpenWindowTracker } = require('./open-windows');
+const { createReachabilityChecker } = require('./reachability');
 const { version } = require('../package.json');
 
 /** @param {import('vscode').ExtensionContext} context */
@@ -46,10 +62,14 @@ function activate(context) {
     });
     app.syncEngine = syncEngine;
     app.sync = syncController;
+    app.openWindows = createOpenWindowTracker(vscode, app);
+    app.reachability = createReachabilityChecker(app);
 
     const hosts = createHostService(app);
     const formHandlers = {
         ...createOrganizationFormHandlers(app),
+        ...registerSavedCommands(vscode, context, app),
+        ...registerPortForwards(vscode, context, app),
         newHost: (node, value) => hosts.createHost(value),
         editHost: (node, value) => hosts.editHost(node, value),
         duplicateHost: (node, value) => hosts.duplicateHost(node, value),
@@ -58,7 +78,15 @@ function activate(context) {
     const sidebar = new SidebarViewProvider(vscode, app, {
         runAction: (action, node) => executeCommand(vscode, action, node),
         submitForm: (action, node, value) => formHandlers[action](node, value),
-        moveHost: (alias, target) => moveHostByDrag(app, alias, target),
+        moveHosts: (aliases, target, placement) => moveHostsByDrag(app, aliases, target, placement),
+        setSort: async (sortOrder) => {
+            if (!SORT_ORDERS.includes(sortOrder)) return;
+            await app.store.writePreferences({ ...app.store.readPreferences(), sortHosts: sortOrder });
+            app.notifyChanged();
+        },
+        moveGroup: (groupId, placement) => app.updateOrganizer((organizer) => moveGroup(organizer, groupId, placement)),
+        runBulk: createBulkActionHandler(vscode, app, hosts),
+        pickIdentityFile: () => pickIdentityFile(),
     });
 
     const settingsPanel = new SettingsPanel(vscode, {
@@ -68,8 +96,10 @@ function activate(context) {
         testSync: (value) => testSyncSettings(app, value),
         savePreferences: async (value) => {
             await app.store.writePreferences(value);
+            app.reachability.update();
             app.notifyChanged();
         },
+        saveTags: (value) => app.updateOrganizer((organizer) => saveTagDefinitions(organizer, requireTagDefinitions(value))),
         saveDrag: async (value) => {
             await app.store.writeDragSettings(value);
             app.notifyChanged();
@@ -81,11 +111,14 @@ function activate(context) {
     context.subscriptions.push(
         settingsPanel,
         syncController,
+        app.openWindows,
+        app.reachability,
         app.onDidChange(() => {
             sidebar.render();
             settingsPanel.update();
         }),
         vscode.window.registerWebviewViewProvider(VIEW_ID, sidebar),
+        createConnectionWarning(vscode, app),
         vscode.workspace.onDidChangeConfiguration((event) => {
             if (event.affectsConfiguration('sshOrganizer.sync.interval')) syncController.startTimer();
             if (event.affectsConfiguration('remote.SSH.configFile')) app.reloadSshConfig();
@@ -96,9 +129,15 @@ function activate(context) {
     registerOrganizationCommands(vscode, context, app);
     registerHostCommands(vscode, context, hosts, sidebar);
     registerSyncCommands(vscode, context, app, settingsPanel);
+    registerCopyCommands(vscode, context, app);
+    registerQuickConnect(vscode, context, app);
+    registerImportCommands(vscode, context, app);
+    registerConfigCheck(vscode, context, app);
     registerNativeMenuCommands(vscode, context, sidebar);
 
     app.reloadSshConfig();
+    warnAboutLegacyExtensions(vscode).catch(() => {});
+    app.reachability.update();
 
     syncEngine.removeLegacySettings().then(
         () => {
@@ -112,19 +151,63 @@ function activate(context) {
     if (app.store.readPreferences().rememberFolders) {
         rememberCurrentFolder(vscode, app).catch(() => {});
     }
+    // A window opened on an SSH host, also through Remote - SSH itself, counts as recent.
+    const connectedAlias = hostAliasFromRemoteUri(vscode.workspace.workspaceFolders?.[0]?.uri);
+    if (connectedAlias) app.recordRecentHost(connectedAlias).catch(() => {});
 }
 
 /**
- * Apply a drop from the sidebar.
+ * Apply a drop of one or more hosts from the sidebar. Dropping on another host's
+ * folder-plus icon puts all of them in one new group with that host.
+ * @param {string[]} aliases
+ * @param {{ relativeTo: string, place: 'before' | 'after' } | undefined} placement position in the custom order
  * @returns {Promise<string | undefined>} id of a newly created group to reveal
  */
-async function moveHostByDrag(app, alias, target) {
-    if (!app.hasHost(alias)) return undefined;
+async function moveHostsByDrag(app, aliases, target, placement) {
+    if (!aliases.length || !aliases.every((alias) => app.hasHost(alias))) return undefined;
     const dragSettings = app.store.readDragSettings();
-    if (target?.type === 'host' && (!app.hasHost(target.host) || !dragSettings.grouping)) return undefined;
+    if (target?.type === 'host' && (!app.hasHost(target.host) || !dragSettings.grouping || aliases.includes(target.host))) return undefined;
     if (target?.type === 'group' && !app.store.readOrganizer().groups.some((group) => group.id === target.id)) return undefined;
-    const createdGroup = await app.updateOrganizer((organizer) => moveHost(organizer, alias, target, crypto.randomUUID, dragSettings.dissolve));
+    const createdGroup = await app.updateOrganizer((organizer) => {
+        const [first, ...others] = aliases;
+        const created = moveHost(organizer, first, target, crypto.randomUUID, dragSettings.dissolve);
+        // The other hosts follow the first one: into the new group, or wherever it went.
+        const firstGroup = organizer.hosts[first]?.group || null;
+        const destination = firstGroup ? { type: 'group', id: firstGroup } : null;
+        for (const alias of others) moveHost(organizer, alias, destination, crypto.randomUUID, dragSettings.dissolve);
+        if (placement && app.store.readPreferences().sortHosts === 'custom') {
+            // The hosts of the destination group, in their current custom order.
+            const metadataOf = (alias) => organizer.hosts[alias] || {};
+            const siblings = app.allHosts()
+                .filter((alias) => (metadataOf(alias).group || null) === (metadataOf(placement.relativeTo).group || null))
+                .sort(hostComparator('custom', metadataOf, (alias) => metadataOf(alias).label || alias, new Map()));
+            placeHosts(organizer, siblings, aliases, placement);
+        }
+        return created;
+    });
     return app.store.readPreferences().expandGroups ? createdGroup || undefined : undefined;
+}
+
+/**
+ * Let the user choose a private key file for the host form. Paths inside the home folder
+ * are written as `~/...` so the configuration stays readable and portable.
+ * @returns {Promise<string | undefined>}
+ */
+async function pickIdentityFile() {
+    const home = os.homedir();
+    const chosen = await vscode.window.showOpenDialog({
+        title: 'Choose the private key file',
+        openLabel: 'Use key file',
+        canSelectMany: false,
+        defaultUri: vscode.Uri.file(path.join(home, '.ssh')),
+    });
+    const file = chosen?.[0]?.fsPath;
+    if (!file) return undefined;
+    if (file.endsWith('.pub')) throw new Error('Choose the private key, not the .pub file');
+    const inHome = file.startsWith(home + path.sep);
+    const value = inHome ? '~/' + file.slice(home.length + 1).split(path.sep).join('/') : file;
+    if (!isValidIdentityFile(value)) throw new Error('This file path cannot be used in the SSH configuration');
+    return value;
 }
 
 /** Save synchronization settings, then synchronize once so problems surface immediately. */

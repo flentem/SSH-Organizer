@@ -54,3 +54,25 @@ test('hashes do not depend on key order', () => {
     assert.equal(hashSnapshot({ a: { y: 1, x: [1, 2] } }), hashSnapshot({ a: { x: [1, 2], y: 1 } }));
     assert.notEqual(hashSnapshot({ a: [1, 2] }), hashSnapshot({ a: [2, 1] }));
 });
+
+test('host notes and links: multi-line notes, only http(s) links', () => {
+    const { validateSnapshot, isValidLink, isValidNote } = require('../src/organization/snapshot');
+    const valid = validateSnapshot({ groups: [], targets: {}, hosts: { web: { note: 'Line 1\nLine 2\tend', link: 'https://admin.example.com/login?x=1' } } });
+    assert.deepEqual(valid.hosts.web, { note: 'Line 1\nLine 2\tend', link: 'https://admin.example.com/login?x=1' });
+    for (const link of ['javascript:alert(1)', 'file:///etc/passwd', 'vscode://command/x', 'https://exa mple.com', 'not a url', 'x'.repeat(3000)]) {
+        assert.equal(isValidLink(link), false, link);
+        assert.throws(() => validateSnapshot({ groups: [], targets: {}, hosts: { web: { link } } }), /Invalid host metadata/);
+    }
+    assert.equal(isValidNote('a\u0000b'), false);
+    assert.equal(isValidNote('x'.repeat(2001)), false);
+});
+
+test('tags on hosts: lowercase words, unique, at most 20', () => {
+    const { validateSnapshot, isValidTagList } = require('../src/organization/snapshot');
+    assert.equal(isValidTagList(['php8', 'client:acme']), true);
+    assert.equal(isValidTagList(['a', 'a']), false);
+    assert.equal(isValidTagList(['UPPER']), false);
+    assert.equal(isValidTagList(['bad tag']), false);
+    assert.equal(isValidTagList(Array.from({ length: 21 }, (_, index) => 't' + index)), false);
+    assert.deepEqual(validateSnapshot({ groups: [], targets: {}, hosts: { web: { tags: ['php8'] } } }).hosts.web, { tags: ['php8'] });
+});

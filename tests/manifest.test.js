@@ -44,3 +44,68 @@ test('the package points at existing files', () => {
     assert.ok(fs.existsSync(path.join(root, manifest.icon)));
     assert.ok(fs.existsSync(path.join(root, manifest.contributes.viewsContainers.activitybar[0].icon)));
 });
+
+test('the walkthrough links to real commands and packaged media', () => {
+    const root = path.resolve(__dirname, '..');
+    const [walkthrough] = manifest.contributes.walkthroughs;
+    assert.equal(walkthrough.id, 'gettingStarted');
+    const builtIn = new Set(['sshOrganizer.focus']); // created by VS Code for the view
+    const ignored = fs.readFileSync(path.join(root, '.vscodeignore'), 'utf8').split('\n').map((line) => line.trim());
+    for (const step of walkthrough.steps) {
+        for (const [, command] of step.description.matchAll(/\(command:([\w.]+)\)/g)) {
+            assert.ok(contributed.has(command) || builtIn.has(command), step.id + ': ' + command);
+        }
+        for (const event of step.completionEvents) {
+            const command = event.match(/^onCommand:(.+)$/)?.[1];
+            if (command) assert.ok(contributed.has(command), step.id + ': ' + command);
+        }
+        const media = step.media.markdown || step.media.image;
+        assert.ok(fs.existsSync(path.join(root, media)), media);
+        assert.ok(!ignored.includes(media), media + ' must be packaged');
+    }
+});
+
+// VS Code's menu: which row action each native command or submenu stands for.
+const NATIVE_ALIASES = { renameGroup: 'rename', copyHostSshConfig: 'copyAsSshConfig' };
+function nativeAction(command) {
+    const name = command.replace('sshOrganizer.native.', '');
+    if (name.startsWith('color.')) return 'color';
+    if (name.startsWith('warning.')) return 'warning';
+    return NATIVE_ALIASES[name] || name;
+}
+/** Actions reachable from a webview/context entry (a command, or every item of a submenu). */
+function entryActions(entry) {
+    if (entry.command) return [nativeAction(entry.command)];
+    return manifest.contributes.menus[entry.submenu].map((item) => nativeAction(item.command));
+}
+const kindsOf = (entry) => [...entry.when.matchAll(/sshOrganizerKind == (\w+)/g)].map((match) => match[1]);
+
+test('native menu entries only appear on rows that support their action', () => {
+    const { ROW_ACTIONS } = require('../src/webviews/sidebar/row-actions');
+    for (const entry of manifest.contributes.menus['webview/context']) {
+        const kinds = kindsOf(entry);
+        assert.ok(kinds.length, (entry.command || entry.submenu) + ' must name the row kinds it applies to');
+        for (const kind of kinds) {
+            for (const action of entryActions(entry)) {
+                assert.ok((ROW_ACTIONS[kind] || []).includes(action), (entry.command || entry.submenu) + ': ' + action + ' is not an action of ' + kind + ' rows');
+            }
+        }
+    }
+});
+
+test('VS Code\'s menu offers every action of the menu layout, and each can be hidden', () => {
+    const { ROW_ACTIONS } = require('../src/webviews/sidebar/row-actions');
+    for (const [kind, actions] of Object.entries(ROW_ACTIONS)) {
+        const reachable = new Set(manifest.contributes.menus['webview/context']
+            .filter((entry) => kindsOf(entry).includes(kind))
+            .flatMap(entryActions));
+        assert.deepEqual([...reachable].sort(), [...actions].sort(), kind);
+    }
+    const conditions = [
+        ...manifest.contributes.menus['webview/context'].filter((entry) => entry.command).map((entry) => [entry.command, entry.when]),
+        ...['copy', 'edit', 'organize'].flatMap((id) => manifest.contributes.menus['sshOrganizer.native.' + id].map((item) => [item.command, item.when])),
+    ];
+    for (const [command, when] of conditions) {
+        assert.match(when, new RegExp('!sshOrganizerHide_' + nativeAction(command) + '\\b'), command);
+    }
+});

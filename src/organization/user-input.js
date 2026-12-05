@@ -2,7 +2,7 @@
 // Validation of values typed by the user in sidebar forms and input boxes.
 // Each function returns the normalized value or throws an Error with a readable message.
 const { hasControlCharacters } = require('../utils/validation');
-const { LIMITS } = require('./snapshot');
+const { LIMITS, isValidNote, isValidLink } = require('./snapshot');
 
 const MAX_NAME_LENGTH = 150;
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
@@ -35,4 +35,20 @@ function requireColorOrNull(value) {
     return value;
 }
 
-module.exports = { HEX_COLOR, requireGroupName, requireDisplayName, isRemoteFolderInput, requireRemoteFolder, requireColorOrNull };
+/** A host note from a form; an empty note removes it. @returns {string | undefined} */
+function requireNote(value) {
+    if (value === undefined || value === null) return undefined;
+    const note = typeof value === 'string' ? value.replace(/\s+$/, '') : value;
+    if (!isValidNote(note)) throw new Error('Notes can have at most 2000 characters');
+    return note || undefined;
+}
+
+/** A host link from a form; an empty link removes it. @returns {string | undefined} */
+function requireLink(value) {
+    const link = typeof value === 'string' ? value.trim() : value;
+    if (link === '' || link === undefined || link === null) return undefined;
+    if (!isValidLink(link)) throw new Error('Enter a web address starting with https:// or http://');
+    return link;
+}
+
+module.exports = { requireNote, requireLink, HEX_COLOR, requireGroupName, requireDisplayName, isRemoteFolderInput, requireRemoteFolder, requireColorOrNull };

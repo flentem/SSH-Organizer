@@ -2,9 +2,10 @@
 //
 // Messages to the extension host:
 //   { type: 'ready' } | { type: 'search', q } | { type: 'action', action, id? }
-//   { type: 'form', action, id?, value } | { type: 'move', host, target, destinationGroup?, independent? }
+//   { type: 'form', action, id?, value } | { type: 'move', host, hosts?, target, destinationGroup?, independent? }
+//   { type: 'moveGroup', group, target, position } | { type: 'bulk', action, ids, value }
 // Messages from the extension host:
-//   data, revealGroup, formResult, openForm, refreshResult, newHost, query, focus
+//   data, revealGroup, formResult, openForm, refreshResult, newHost, identityFile, query, focus
 (function (sidebar) {
     'use strict';
 
@@ -34,6 +35,8 @@
         rows: [],
         /** Context-menu actions per row type, provided by the extension host. */
         rowActions: {},
+        /** Actions available when several rows are selected, per row type. */
+        bulkActions: {},
         expanded: new Set(vscode.getState()?.expanded || []),
     };
     let redrawAfterDrag = false;
@@ -43,7 +46,10 @@
 
     const postMessage = (message) => vscode.postMessage(message);
     const postAction = (action, row) => postMessage({ type: 'action', action, id: row?.id });
-    const postForm = (action, row, value) => postMessage({ type: 'form', action, id: row?.id, value });
+    /** Submit a form. For a multi-selection (`row.type === 'bulk'`) it applies to every selected row. */
+    const postForm = (action, row, value) => (row?.type === 'bulk'
+        ? postMessage({ type: 'bulk', action, ids: row.ids, value })
+        : postMessage({ type: 'form', action, id: row?.id, value }));
 
     // ---- Modules ----
 
@@ -53,18 +59,30 @@
         openForm: (action, row) => forms.open(action, row),
         postAction,
         postForm,
+        applyTagFilter: (names) => applyTagFilter(names),
     });
-    forms = sidebar.createForms({ state, closeMenus: menus.close, postForm });
+    forms = sidebar.createForms({
+        state,
+        closeMenus: menus.close,
+        postForm,
+        requestIdentityFile: () => postMessage({ type: 'pickIdentityFile' }),
+    });
     const dragAndDrop = sidebar.createDragAndDrop({
         state,
         list,
         tooltip: document.getElementById('dragTip'),
         postMessage,
+        selectionFor: (element) => (keyboard.isSelected(element) ? keyboard.selectedRows() : []),
         onDragFinished() {
             if (!redrawAfterDrag) return;
             redrawAfterDrag = false;
             draw();
         },
+    });
+    sidebar.createHoverCard({
+        list,
+        tagColor: (name) => tagColor(name),
+        isBusy: () => menus.isOpen() || forms.isOpen() || dragAndDrop.isDragging(),
     });
     const keyboard = sidebar.createKeyboardNavigation({
         list,
@@ -80,8 +98,15 @@
             else toggleRow(row);
         },
         toggle: toggleRow,
-        openMenu: (event, row, element) => menus.openFromButton(event, row, element),
+        openMenu: (event, row, element) => openRowMenu(event, row, element),
     });
+
+    /** Open the menu for a row, or the multi-selection menu when the row is part of one. */
+    function openRowMenu(event, row, element) {
+        const selection = keyboard.isSelected(element) ? keyboard.selectedRows() : [];
+        if (selection.length > 1) menus.showBulkMenu(event, selection);
+        else menus.openFromButton(event, row, element);
+    }
 
     function persistViewState() {
         vscode.setState({ expanded: [...state.expanded], q: searchInput.value });
@@ -113,6 +138,7 @@
         else if (row.color && /^charts\.[a-z]+$/.test(row.color)) icon.style.color = 'var(--vscode-' + row.color.replace('.', '-') + ')';
         else if (row.type === 'group') icon.style.color = 'var(--vscode-charts-blue)';
         else if (row.type === 'favorites') icon.style.color = 'var(--vscode-charts-yellow)';
+        else if (row.type === 'recent') icon.style.color = 'var(--vscode-charts-purple, #c084fc)';
         else icon.classList.add('muted');
         return icon;
     }
@@ -126,7 +152,7 @@
             );
         }
         if (state.rowActions[row.type]) {
-            buttons.append(iconButton('more', 'More actions (Alt-click for alternative menu)', (event) => menus.openFromButton(event, row, element)));
+            buttons.append(iconButton('more', 'More actions (Alt-click for alternative menu)', (event) => openRowMenu(event, row, element)));
         }
         return buttons;
     }
@@ -142,6 +168,26 @@
         }
     }
 
+    /** The color of a tag defined in the settings, or undefined. */
+    function tagColor(name) {
+        const color = (state.settings.tags || []).find((tag) => tag.name === name)?.color;
+        return /^#[0-9a-f]{6}$/i.test(color || '') ? color : undefined;
+    }
+
+    /** Colored dots for the host's defined tags (at most three). */
+    function tagDots(row) {
+        const colors = (row.tags || []).map(tagColor).filter(Boolean).slice(0, 3);
+        if (!colors.length) return null;
+        const dots = createElement('span', 'tag-dots');
+        dots.setAttribute('aria-label', 'Tags: ' + row.tags.join(', '));
+        for (const color of colors) {
+            const dot = createElement('span', 'tag-dot');
+            dot.style.backgroundColor = color;
+            dots.append(dot);
+        }
+        return dots;
+    }
+
     /** True unless the user turned off double-click to connect in the settings. */
     function doubleClickConnects() {
         return state.settings.preferences?.doubleClickToConnect !== false;
@@ -154,13 +200,22 @@
         element.setAttribute('role', 'treeitem');
         element.style.paddingLeft = ROW_BASE_PADDING + depth * ROW_INDENT + 'px';
         element.tabIndex = 0;
-        element.title = row.description ? row.label + ' — ' + row.description : row.label;
+        // The hover card shows the details; screen readers get them as a description.
+        element.setAttribute('aria-description', [row.description, row.target?.hostname, row.note].filter(Boolean).join('. '));
         if (state.rowActions[row.type]) {
             // Read by VS Code to show the native context menu contributed in package.json.
+            // Items hidden in the settings: `sshOrganizerHide_<action>` hides them in VS Code's menu.
+            const hidden = Object.fromEntries((state.settings.preferences?.hiddenMenuItems || [])
+                .filter((key) => key.startsWith(row.type + '.'))
+                .map((key) => ['sshOrganizerHide_' + key.slice(row.type.length + 1), true]));
             element.setAttribute('data-vscode-context', JSON.stringify({
+                ...hidden,
                 webviewSection: 'sshOrganizerRow',
                 sshOrganizerKind: row.type,
                 sshOrganizerNode: row.id,
+                sshOrganizerHasLink: Boolean(row.link),
+                sshOrganizerHasCommands: Boolean(row.commands?.length),
+                sshOrganizerHasForwards: Boolean(row.forwards?.length),
                 preventDefaultContextMenuItems: true,
             }));
         }
@@ -169,18 +224,54 @@
         if (row.children.length) element.setAttribute('aria-expanded', String(expanded));
         const chevron = createElement('span', 'chev');
         if (row.children.length) chevron.append(sidebar.icon(expanded ? 'down' : 'right'));
-        element.append(chevron, rowIcon(row), createElement('span', 'label', row.label));
+        const icon = createElement('span', 'row-icon');
+        icon.append(rowIcon(row));
+        if (row.reachable === 'down') {
+            // Small red dot: the optional reachability check got no answer on the SSH port.
+            const dot = createElement('span', 'down-dot');
+            dot.setAttribute('aria-label', 'Not reachable');
+            icon.append(dot);
+        }
+        if (row.openWindow) {
+            // Small green dot on the icon: a VS Code window is connected to this host.
+            const dot = createElement('span', 'open-dot');
+            dot.setAttribute('aria-label', 'Open in a VS Code window');
+            icon.append(dot);
+        }
+        element.append(chevron, icon, createElement('span', 'label', row.label));
+        const dots = tagDots(row);
+        if (dots) element.append(dots);
+        if (row.warning) {
+            const warningIcon = sidebar.icon('warning');
+            warningIcon.classList.add('warning-indicator', row.warning);
+            warningIcon.setAttribute('aria-label', row.warning === 'danger' ? 'Danger: connection warning' : 'Caution: connection warning');
+            element.append(warningIcon);
+        }
+        if (row.note) {
+            const noteIcon = sidebar.icon('note');
+            noteIcon.classList.add('note-indicator');
+            noteIcon.setAttribute('aria-label', 'Has a note');
+            element.append(noteIcon);
+        }
         if (row.missing) element.append(createElement('span', 'muted', '↓'));
         element.append(rowButtons(row, element));
 
-        element.onclick = () => {
+        element.onclick = (event) => {
+            // Ctrl/Cmd/Shift+click only changes the selection.
+            if (keyboard.handleModifiedClick(event, element)) return;
             keyboard.select(element);
             toggleRow(row);
         };
         element.ondblclick = () => {
             if (row.type === 'host' && doubleClickConnects()) connectWithDefaultWindow(row);
         };
-        element.oncontextmenu = (event) => menus.handleRowContextMenu(event, row);
+        element.oncontextmenu = (event) => {
+            // Like a file explorer: right-clicking outside the selection selects that row.
+            if (!keyboard.isSelected(element)) keyboard.select(element, false);
+            const selection = keyboard.selectedRows();
+            if (selection.length > 1) menus.showBulkMenu(event, selection);
+            else menus.handleRowContextMenu(event, row);
+        };
 
         if (row.type === 'host') {
             const groupTarget = createElement('span', 'group-drop-icon');
@@ -189,6 +280,7 @@
             element.append(groupTarget);
             dragAndDrop.attachDragSource(element, row);
         }
+        if (row.type === 'group') dragAndDrop.attachGroupDragSource(element, row);
         if (row.type === 'group' || row.type === 'host') dragAndDrop.attachDropTarget(element, row, depth);
         else dragAndDrop.attachInertRow(element);
         return { element, expanded };
@@ -245,7 +337,19 @@
 
     // ---- Search and toolbar ----
 
+    /** The tags in the search box ("#php8 #acme"), which the tag filter button reflects. */
+    function activeTagFilter() {
+        return searchInput.value.split(/\s+/).filter((word) => word.startsWith('#') && word.length > 1).map((word) => word.slice(1).toLowerCase());
+    }
+
+    /** Show only hosts with these tags, by putting them in the search box ([] clears it). */
+    function applyTagFilter(names) {
+        searchInput.value = names.map((name) => '#' + name).join(' ');
+        sendSearch();
+    }
+
     function sendSearch() {
+        document.getElementById('tagFilter').classList.toggle('active', activeTagFilter().length > 0);
         persistViewState();
         postMessage({ type: 'search', q: searchInput.value });
     }
@@ -287,6 +391,17 @@
         const toolbar = [
             ['newHost', 'newHost', () => forms.open('newHost')],
             ['group', 'add', () => forms.open('addGroup')],
+            ['sort', 'sort', (button, event) => {
+                event.stopPropagation();
+                if (menus.isOpen()) menus.close();
+                else menus.showSortMenu(button, state.settings.preferences?.sortHosts || 'name', (value) => postMessage({ type: 'setSort', value }));
+            }],
+            ['tagFilter', 'tag', (button, event) => {
+                // The click must not reach the "click outside closes the menu" handler.
+                event.stopPropagation();
+                if (menus.isOpen()) menus.close();
+                else menus.showTagFilter(button, activeTagFilter());
+            }],
             ['sync', 'cloud', () => postAction('syncNow')],
             ['refresh', 'refresh', (button) => {
                 startRefreshAnimation(button);
@@ -297,7 +412,7 @@
         for (const [id, iconName, onClick] of toolbar) {
             const button = document.getElementById(id);
             button.append(sidebar.icon(iconName));
-            button.onclick = () => onClick(button);
+            button.onclick = (event) => onClick(button, event);
         }
     }
 
@@ -317,6 +432,7 @@
             state.rows = message.rows;
             state.settings = message.settings || {};
             state.rowActions = message.rowActions || {};
+            state.bulkActions = message.bulkActions || {};
             applyPreferences();
             renderSyncStatus(message.status);
             draw();
@@ -335,6 +451,7 @@
         },
         refreshResult: finishRefreshAnimation,
         newHost: () => forms.open('newHost'),
+        identityFile: (message) => forms.setIdentityFile(message.path),
         query(message) {
             searchInput.value = message.q;
             persistViewState();

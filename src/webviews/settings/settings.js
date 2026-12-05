@@ -13,6 +13,9 @@
     const nav = document.getElementById('nav');
 
     const ICONS = {
+        menu: '<path d="M4 6h16M4 12h16M4 18h10"/>',
+        tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.2"/>',
+        trash: '<path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15"/>',
         globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3"/>',
         disk: '<rect x="3" y="12" width="18" height="8" rx="2"/><path d="m3 13 3-9h12l3 9M7 16h1m4 0h5"/>',
         database: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/>',
@@ -38,18 +41,25 @@
         density: 'compact',
         animations: true,
         defaultWindow: 'current',
+        contextMenu: 'native',
+        sortHosts: 'name',
         doubleClickToConnect: true,
         favorites: true,
+        showRecent: true,
         rememberFolders: true,
         inheritColors: true,
         expandGroups: true,
         showTooltips: true,
         showGuides: true,
+        checkReachability: false,
+        hiddenMenuItems: [],
     };
 
     const PAGES = [
         ['general', 'General', 'gear'],
         ['appearance', 'Appearance', 'gear'],
+        ['menu', 'Context menu', 'menu'],
+        ['tags', 'Tags', 'tag'],
         ['sync', 'Cloud sync', 'cloud'],
         ['backups', 'Backups', 'history'],
         ['drag', 'Drag & drop', 'drag'],
@@ -316,11 +326,18 @@
         const section = addSection('Connection list');
         const iconSelect = addSelect(section, 'Connection icon', current.icon || 'monitor', [['monitor', 'Monitor'], ['server', 'Server'], ['terminal', 'Terminal']]);
         const density = addSelect(section, 'List density', current.density || 'compact', [['compact', 'Compact'], ['comfortable', 'Comfortable']]);
+        const sortHosts = addSelect(section, 'Sort hosts by', current.sortHosts || 'name', [
+            ['name', 'Name (A–Z)'],
+            ['newest', 'Newest first'],
+            ['oldest', 'Oldest first'],
+            ['custom', 'Custom order (drag hosts to reorder)'],
+        ]);
         const animations = addCheckbox(section, 'Enable interface animations', current.animations !== false);
         const inheritColors = addCheckbox(section, 'Inherit parent group colors', current.inheritColors !== false);
         section.append(primaryButton('Save changes', 'gear', () => savePreferences({
             icon: iconSelect.value,
             density: density.value,
+            sortHosts: sortHosts.value,
             animations: animations.checked,
             inheritColors: inheritColors.checked,
         })));
@@ -344,23 +361,135 @@
         const doubleClick = addCheckbox(connection, 'Double-click a host to connect', current.doubleClickToConnect !== false,
             'When off, connect with Enter, the connect buttons or the context menu.');
         const favorites = addCheckbox(connection, 'Show Favorites section', current.favorites !== false);
+        const showRecent = addCheckbox(connection, 'Show Recent section', current.showRecent !== false,
+            'The hosts you connected to last. Kept on this computer only.');
         const rememberFolders = addCheckbox(connection, 'Automatically remember opened remote folders', current.rememberFolders !== false);
         const expandGroups = addCheckbox(connection, 'Expand newly created groups', current.expandGroups !== false);
+        const checkReachability = addCheckbox(connection, 'Check whether servers are reachable', current.checkReachability === true,
+            'Every minute, tries to open a connection to each server\'s SSH port (without logging in) and marks servers that do not answer with a red dot. Off by default because it connects to your servers.');
         connection.append(primaryButton('Save preferences', 'gear', () => savePreferences({
             defaultWindow: defaultWindow.value,
             doubleClickToConnect: doubleClick.checked,
             favorites: favorites.checked,
+            showRecent: showRecent.checked,
             rememberFolders: rememberFolders.checked,
             expandGroups: expandGroups.checked,
+            checkReachability: checkReachability.checked,
         })));
 
         const sshConfig = addSection('SSH configuration');
         addActionRow(sshConfig, 'Open SSH configuration', 'Edit your existing OpenSSH configuration.',
             button('Open config', 'folder', () => runAction('showConfig')));
+        addActionRow(sshConfig, 'Check SSH configuration', 'Finds unsafe permissions, duplicate hosts, missing key files and Include files, and settings under Host * that override your hosts.',
+            button('Check', 'shield', () => runAction('checkConfig')));
         addActionRow(sshConfig, 'Remember current remote folder', 'Save a shortcut to the remote folder currently open.',
             button('Remember', 'folder', () => runAction('rememberCurrent')));
         const alias = addField(sshConfig, 'Add existing SSH alias', '', 'text', 'Adds an organizer entry without modifying SSH configuration.');
         sshConfig.append(button('Add alias', 'monitor', () => post({ type: 'addHost', value: alias.value })));
+    }
+
+    function renderMenuPage() {
+        addHeading('Context menu', 'Choose which menu opens on right-click, and hide the items you never use.');
+        const current = preferences();
+        const style = addSection('Menu style');
+        const contextMenu = addSelect(style, 'Right-click opens', current.contextMenu || 'native', [
+            ['native', 'VS Code menu (can extend beyond the sidebar)'],
+            ['custom', 'SSH Organizer menu (with icons, inside the sidebar)'],
+        ]);
+        addNote(style, 'Alt+right-click opens the other menu. Several selected rows always use the SSH Organizer menu.');
+
+        // One checklist per kind of row, following the menu's own sections and submenus.
+        const hidden = new Set(current.hiddenMenuItems || []);
+        const checkboxes = [];
+        const layout = settings.menuLayout || {};
+        for (const [type, title] of [['host', 'Host menu'], ['folder', 'Folder menu'], ['group', 'Group menu'], ['recent', 'Recent section']]) {
+            if (!layout[type]) continue;
+            const section = addSection(title);
+            const list = createElement('div', 'menu-items');
+            section.append(list);
+            for (const entries of layout[type]) {
+                const group = createElement('div', 'menu-item-group');
+                for (const entry of entries) {
+                    const items = Array.isArray(entry) ? [[...entry, '']] : entry.items.map(([action, label]) => [action, label, entry.label + ' › ']);
+                    for (const [action, label, prefix] of items) {
+                        const key = type + '.' + action;
+                        const checkbox = addCheckbox(group, prefix + label, !hidden.has(key));
+                        checkboxes.push([key, checkbox]);
+                    }
+                }
+                list.append(group);
+            }
+        }
+
+        const save = addSection();
+        save.append(primaryButton('Save menu', 'gear', () => savePreferences({
+            contextMenu: contextMenu.value,
+            hiddenMenuItems: checkboxes.filter(([, checkbox]) => !checkbox.checked).map(([key]) => key),
+        })));
+        save.append(button('Show all items', 'menu', () => {
+            for (const [, checkbox] of checkboxes) checkbox.checked = true;
+        }));
+    }
+
+    /** Colors offered for new tags, in turn. */
+    const TAG_COLORS = ['#60a5fa', '#4ade80', '#facc15', '#fb923c', '#f87171', '#c084fc', '#f472b6', '#22d3ee', '#94a3b8'];
+
+    function renderTagsPage() {
+        addHeading('Tags', 'Colored labels for hosts, across groups. Right-click a host and choose Tags to add them, and use the tag button in the sidebar to filter.');
+        const usage = settings.tagUsage || {};
+        const section = addSection('Your tags');
+        const list = createElement('div', 'tag-list');
+        section.append(list);
+
+        function addRow(tag = {}) {
+            const row = createElement('div', 'tag-row');
+            row.dataset.previous = tag.name || '';
+            const color = createElement('input');
+            color.type = 'color';
+            color.value = tag.color || TAG_COLORS[list.children.length % TAG_COLORS.length];
+            color.setAttribute('aria-label', 'Tag color');
+            const name = createElement('input');
+            name.type = 'text';
+            name.value = tag.name || '';
+            name.placeholder = 'php8, wordpress, client:acme';
+            name.setAttribute('aria-label', 'Tag name');
+            const count = createElement('span', 'muted tag-count', tag.name ? (usage[tag.name] || 0) + ' hosts' : 'new');
+            const remove = createElement('button', 'secondary icon-only');
+            remove.type = 'button';
+            remove.title = 'Remove tag';
+            remove.setAttribute('aria-label', 'Remove tag');
+            remove.append(icon('trash'));
+            remove.onclick = () => row.remove();
+            row.append(color, name, count, remove);
+            list.append(row);
+            return name;
+        }
+
+        for (const tag of settings.tags || []) addRow(tag);
+        const addButton = button('Add tag', 'tag', () => addRow().focus());
+        section.append(addButton);
+        addNote(section, 'Renaming a tag renames it on every host. Removing a tag removes it from its hosts.');
+
+        // Tags typed on hosts that have no color yet.
+        const defined = new Set((settings.tags || []).map((tag) => tag.name));
+        const undefinedTags = Object.keys(usage).filter((name) => !defined.has(name)).sort();
+        if (undefinedTags.length) {
+            const other = addSection('Tags without a color');
+            for (const name of undefinedTags) {
+                addActionRow(other, '#' + name, usage[name] + ' hosts', button('Give it a color', 'tag', () => {
+                    addRow({ name }).closest('.tag-row').dataset.previous = name;
+                }));
+            }
+        }
+
+        section.append(primaryButton('Save tags', 'gear', () => post({
+            type: 'saveTags',
+            value: [...list.querySelectorAll('.tag-row')].map((row) => ({
+                name: row.querySelector('input[type=text]').value,
+                color: row.querySelector('input[type=color]').value,
+                ...(row.dataset.previous ? { previous: row.dataset.previous } : {}),
+            })),
+        })));
     }
 
     function renderDragPage() {
@@ -396,6 +525,9 @@
             button('Export', 'download', () => runAction('exportConfig')));
         addActionRow(files, 'Import JSON', 'Replace local organizer data after confirmation.',
             button('Import', 'transfer', () => runAction('importConfig')));
+        addActionRow(addSection('Other SSH tools'), 'Import from PuTTY, MobaXterm or an SSH config file',
+            'Adds hostname, user and port of the sessions you choose. Passwords are never imported.',
+            button('Import hosts', 'transfer', () => runAction('importHosts')));
         addActionRow(addSection('SSH hosts'), 'Import missing SSH hosts',
             String(settings.missing?.length || 0) + ' cloud aliases are not present in your local SSH config.',
             button('Review hosts', 'cloud', () => runAction('importTargets')));
@@ -424,14 +556,23 @@
         logo.width = 72;
         logo.height = 72;
         const name = createElement('div');
-        name.append(
-            createElement('strong', '', 'SSH Organizer'),
-            createElement('span', 'muted', (settings.version ? 'Version ' + settings.version + ' · ' : '') + 'by Flentem B.V.'),
-        );
+        const credits = createElement('span', 'muted', (settings.version ? 'Version ' + settings.version + ' · ' : '') + 'by ');
+        const publisher = createElement('a', 'link', 'Flentem B.V.');
+        publisher.href = '#';
+        publisher.title = 'flentem.com';
+        publisher.onclick = (event) => {
+            event.preventDefault();
+            runAction('openPublisherWebsite');
+        };
+        credits.append(publisher);
+        name.append(createElement('strong', '', 'SSH Organizer'), credits);
         brand.append(logo, name);
         main.append(brand);
 
-        addActionRow(addSection('Website'), 'sshorganizer.com', 'Documentation, news and support.',
+        const links = addSection('Help');
+        addActionRow(links, 'Getting started', 'A short tour of adding hosts, groups, Quick Connect, import and sync.',
+            button('Get started', 'info', () => runAction('getStarted')));
+        addActionRow(links, 'sshorganizer.com', 'Documentation, news and support.',
             button('Visit website', 'globe', () => runAction('openWebsite')));
 
         const section = addSection('How it works');
@@ -448,6 +589,8 @@
         sync: renderSyncPage,
         backups: renderBackupsPage,
         drag: renderDragPage,
+        tags: renderTagsPage,
+        menu: renderMenuPage,
         transfer: renderTransferPage,
         security: renderSecurityPage,
         about: renderAboutPage,

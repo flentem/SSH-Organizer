@@ -151,4 +151,41 @@ function readConnectionTargets(configFile) {
     return targets;
 }
 
-module.exports = { readHostAliases, readConnectionTargets, expandHome };
+/**
+ * Read the IdentityFile and ProxyJump of simple Host blocks in the main configuration file,
+ * for the edit form. These stay on this computer and are never synchronized.
+ *
+ * @param {string} configFile
+ * @returns {Record<string, { identityFile?: string, identityFileCount: number, proxyJump?: string }>}
+ */
+function readHostOptions(configFile) {
+    const options = Object.create(null);
+    let contents;
+    try {
+        contents = readSmallTextFile(configFile);
+    } catch (error) {
+        if (error.code === 'ENOENT') return options;
+        throw error;
+    }
+    let current = null;
+    for (const line of contents.split(/\r?\n/)) {
+        const match = line.match(/^\s*(Host|Match|IdentityFile|ProxyJump)\s*(?:=\s*|\s+)(.+?)\s*$/i);
+        if (!match) continue;
+        const keyword = match[1].toLowerCase();
+        const value = match[2].startsWith('"') ? match[2].replace(/^"([^"]*)".*$/, '$1') : match[2].split(/\s+#/)[0];
+        if (keyword === 'host' || keyword === 'match') {
+            const patterns = value.split(/\s+/);
+            current = keyword === 'host' && patterns.length === 1 && isValidHostAlias(patterns[0]) ? patterns[0] : null;
+            if (current && !options[current]) options[current] = { identityFileCount: 0 };
+            else if (current) current = null; // a second block for the same alias is not editable
+        } else if (current && keyword === 'identityfile') {
+            const entry = options[current];
+            if (entry.identityFileCount++ === 0) entry.identityFile = value;
+        } else if (current && keyword === 'proxyjump' && options[current].proxyJump === undefined) {
+            options[current].proxyJump = value;
+        }
+    }
+    return options;
+}
+
+module.exports = { readHostAliases, readConnectionTargets, readHostOptions, expandHome };

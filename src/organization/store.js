@@ -16,20 +16,38 @@ const STATE_KEYS = Object.freeze({
     dragSettings: 'dragSettings',
     localBackup: 'syncBackup',
     authorityMigrationBackup: 'authorityMigrationBackup',
+    /** Recently connected hosts. Kept on this computer only; never synchronized. */
+    recentHosts: 'recentHosts',
+    /** When each host was last connected to (alias -> milliseconds). This computer only. */
+    lastConnected: 'lastConnected',
+    /** Windows connected to SSH hosts on this computer, renewed while they are open. */
+    openWindows: 'openWindows',
 });
+
+/** Hosts whose last connection time is remembered; older entries are dropped. */
+const MAX_LAST_CONNECTED = 2000;
+
+/** How many recently connected hosts are remembered. */
+const MAX_RECENT_HOSTS = 10;
 
 const DEFAULT_PREFERENCES = Object.freeze({
     icon: 'monitor',
     density: 'compact',
     animations: true,
     defaultWindow: 'current',
+    contextMenu: 'native',
+    sortHosts: 'name',
     doubleClickToConnect: true,
     favorites: true,
+    showRecent: true,
     rememberFolders: true,
     inheritColors: true,
     expandGroups: true,
     showTooltips: true,
     showGuides: true,
+    checkReachability: false,
+    /** Context menu items the user hid in the settings, e.g. `host.duplicateHost`. */
+    hiddenMenuItems: Object.freeze([]),
 });
 
 const DEFAULT_DRAG_SETTINGS = Object.freeze({ grouping: true, dissolve: true });
@@ -38,8 +56,10 @@ const PREFERENCE_CHOICES = Object.freeze({
     icon: ['monitor', 'server', 'terminal'],
     density: ['compact', 'comfortable'],
     defaultWindow: ['current', 'new'],
+    contextMenu: ['native', 'custom'],
+    sortHosts: ['name', 'newest', 'oldest', 'custom'],
 });
-const BOOLEAN_PREFERENCES = ['animations', 'doubleClickToConnect', 'favorites', 'rememberFolders', 'inheritColors', 'expandGroups', 'showTooltips', 'showGuides'];
+const BOOLEAN_PREFERENCES = ['animations', 'doubleClickToConnect', 'favorites', 'showRecent', 'rememberFolders', 'inheritColors', 'expandGroups', 'showTooltips', 'showGuides', 'checkReachability'];
 
 const clone = (value) => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
 
@@ -69,9 +89,13 @@ function validatePreferences(value) {
     const valid = value
         && Object.entries(PREFERENCE_CHOICES).every(([key, choices]) => choices.includes(value[key]))
         && BOOLEAN_PREFERENCES.every((key) => typeof value[key] === 'boolean');
-    if (!valid) throw new Error('Invalid preferences');
+    const hidden = value?.hiddenMenuItems ?? [];
+    const validHidden = Array.isArray(hidden) && hidden.length <= 200
+        && hidden.every((key) => typeof key === 'string' && /^(host|folder|group|recent)\.[a-zA-Z]{1,40}$/.test(key));
+    if (!valid || !validHidden) throw new Error('Invalid preferences');
     const result = {};
     for (const key of [...Object.keys(PREFERENCE_CHOICES), ...BOOLEAN_PREFERENCES]) result[key] = value[key];
+    result.hiddenMenuItems = [...new Set(hidden)];
     return result;
 }
 
@@ -91,12 +115,18 @@ class OrganizerStore {
     /** @returns {{ groups: object[], hosts: Record<string, object> }} */
     readOrganizer() {
         const stored = clone(this.globalState.get(STATE_KEYS.organizer)) || {};
-        return { groups: Array.isArray(stored.groups) ? stored.groups : [], hosts: stored.hosts || {} };
+        return {
+            groups: Array.isArray(stored.groups) ? stored.groups : [],
+            hosts: stored.hosts || {},
+            /** Tags defined in the settings: `[{ name, color }]`. */
+            tags: Array.isArray(stored.tags) ? stored.tags : [],
+        };
     }
 
     async writeOrganizer(organizer) {
         this.revision++;
-        await this.globalState.update(STATE_KEYS.organizer, { groups: organizer.groups, hosts: organizer.hosts });
+        const tags = organizer.tags?.length ? { tags: organizer.tags } : {};
+        await this.globalState.update(STATE_KEYS.organizer, { groups: organizer.groups, hosts: organizer.hosts, ...tags });
     }
 
     /**
@@ -137,6 +167,49 @@ class OrganizerStore {
         await this.globalState.update(STATE_KEYS.preferences, validatePreferences(value));
     }
 
+    /** Aliases of recently connected hosts, most recent first. */
+    readRecentHosts() {
+        const stored = this.globalState.get(STATE_KEYS.recentHosts, []);
+        return Array.isArray(stored) ? stored.filter(isValidHostAlias).slice(0, MAX_RECENT_HOSTS) : [];
+    }
+
+    /** Move `alias` to the front of the recent hosts and remember when it was connected. */
+    async recordRecentHost(alias, now = Date.now()) {
+        if (!isValidHostAlias(alias)) return;
+        const recent = [alias, ...this.readRecentHosts().filter((existing) => existing !== alias)].slice(0, MAX_RECENT_HOSTS);
+        await this.globalState.update(STATE_KEYS.recentHosts, recent);
+        const times = Object.entries({ ...this.readLastConnected(), [alias]: now })
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, MAX_LAST_CONNECTED);
+        await this.globalState.update(STATE_KEYS.lastConnected, Object.fromEntries(times));
+    }
+
+    /** alias -> time of the last connection, in milliseconds. */
+    readLastConnected() {
+        const stored = this.globalState.get(STATE_KEYS.lastConnected, {});
+        if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return {};
+        return Object.fromEntries(Object.entries(stored).filter(([alias, time]) => isValidHostAlias(alias) && Number.isFinite(time)));
+    }
+
+    /** windowId -> { alias, folder, at } of windows that announced themselves. */
+    readOpenWindows() {
+        const stored = this.globalState.get(STATE_KEYS.openWindows, {});
+        if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return {};
+        return Object.fromEntries(Object.entries(stored).filter(([, entry]) => entry && isValidHostAlias(entry.alias)
+            && typeof entry.folder === 'string' && Number.isFinite(entry.at)));
+    }
+
+    /** Add, renew or (with `entry` undefined) remove a window's entry; stale entries are dropped. */
+    async writeWindowPresence(windowId, entry, staleAfterMs, now) {
+        const entries = Object.entries(this.readOpenWindows()).filter(([id, existing]) => id !== windowId && now - existing.at <= staleAfterMs);
+        if (entry) entries.push([windowId, entry]);
+        await this.globalState.update(STATE_KEYS.openWindows, Object.fromEntries(entries));
+    }
+
+    async clearRecentHosts() {
+        await this.globalState.update(STATE_KEYS.recentHosts, undefined);
+    }
+
     readDragSettings() {
         return { ...DEFAULT_DRAG_SETTINGS, ...this.globalState.get(STATE_KEYS.dragSettings, {}) };
     }
@@ -167,7 +240,7 @@ class OrganizerStore {
      * The caller is responsible for backing up the previous state first.
      */
     async replaceWithSnapshot(snapshot) {
-        await this.writeOrganizer({ groups: snapshot.groups, hosts: mergeEncodedHostKeys(snapshot.hosts) });
+        await this.writeOrganizer({ groups: snapshot.groups, hosts: mergeEncodedHostKeys(snapshot.hosts), tags: snapshot.tags || [] });
         await this.writeRemoteTargets(snapshot.targets);
     }
 }

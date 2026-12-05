@@ -2,15 +2,18 @@
 // Builds the rows displayed in the sidebar from the organizer data.
 //
 // Node descriptors identify what a row represents:
-//   { type: 'favorites' } | { type: 'group', id } | { type: 'host', host } | { type: 'folder', host, folder }
+//   { type: 'favorites' } | { type: 'recent' } | { type: 'group', id } | { type: 'host', host } | { type: 'folder', host, folder }
 //
 // Each row gets a stable id derived from its descriptor. The same host can appear twice
 // (in Favorites and in its group); both rows share an id on purpose, so actions and
 // expansion state behave identically for either row.
 const { groupPath } = require('./grouping');
+const { hostComparator } = require('./host-order');
 
 const MAX_DEPTH = 32;
 const MAX_ROWS = 12000;
+/** Hosts shown in the Recent section. */
+const RECENT_SHOWN = 5;
 
 /** Stable row id, e.g. `["host","web-1",""]`. */
 function nodeId(node) {
@@ -24,6 +27,12 @@ function nodeId(node) {
  * @property {Record<string, object>} localTargets connection details from the local SSH configuration
  * @property {Record<string, object>} remoteTargets connection details received through synchronization
  */
+
+/** Key file and jump host for the edit form, without internal bookkeeping. */
+function pickSshOptions(options) {
+    if (!options) return {};
+    return { identityFile: options.identityFile, proxyJump: options.proxyJump, multipleIdentityFiles: options.identityFileCount > 1 };
+}
 
 /**
  * Resolve the icon color of a node: its own color first, then (for folders) the host color,
@@ -55,28 +64,47 @@ function resolveColor(organizer, node, inheritColors) {
  * @param {{ groups: object[], hosts: object }} options.organizer
  * @param {HostCatalog} options.catalog
  * @param {string} options.filter lower-case search text; empty shows the full hierarchy
- * @param {{ favorites: boolean, inheritColors: boolean }} options.preferences
+ * @param {{ favorites: boolean, showRecent?: boolean, inheritColors: boolean, sortHosts?: string }} options.preferences
+ * @param {string[]} [options.recentHosts] recently connected aliases, most recent first
+ * @param {Record<string, number>} [options.lastConnected] alias -> time of the last connection
+ * @param {Set<string>} [options.openAliases] hosts with a VS Code window open on this computer
+ * @param {(alias: string) => 'up' | 'down' | undefined} [options.reachability] result of the optional reachability check
  * @returns {{ rows: object[], nodesById: Map<string, object> }}
  */
-function buildSidebarRows({ organizer, catalog, filter, preferences }) {
+function buildSidebarRows({ organizer, catalog, filter, preferences, recentHosts = [], lastConnected = {}, openAliases = new Set(), reachability = () => undefined }) {
     const metadataOf = (alias) => organizer.hosts[alias] || {};
     const displayName = (alias) => metadataOf(alias).label || alias;
-    const sortHosts = (aliases) => aliases.sort((a, b) => displayName(a).localeCompare(displayName(b)));
+    const compareHosts = hostComparator(preferences.sortHosts || 'name', metadataOf, displayName, catalog.configPositions || new Map());
+    const sortHosts = (aliases) => aliases.sort(compareHosts);
+
+    // "#php8 #acme web": every #tag must match one of the host's tags (exactly when such a tag
+    // exists, otherwise as a prefix while typing), and the remaining text the usual fields.
+    const words = (filter || '').split(/\s+/).filter(Boolean);
+    const tagTokens = words.filter((word) => word.startsWith('#') && word.length > 1).map((word) => word.slice(1));
+    const textFilter = words.filter((word) => !word.startsWith('#')).join(' ');
+    const knownTags = new Set([...(organizer.tags || []).map((tag) => tag.name), ...Object.values(organizer.hosts).flatMap((metadata) => metadata.tags || [])]);
+    const tagsMatch = (alias) => tagTokens.every((token) => (metadataOf(alias).tags || [])
+        .some((tag) => (knownTags.has(token) ? tag === token : tag.startsWith(token))));
 
     const hostMatches = (alias) => {
         if (!filter) return true;
+        if (!tagsMatch(alias)) return false;
+        if (!textFilter) return true;
         const searchable = [
             alias,
             catalog.localTargets[alias]?.hostname,
             catalog.remoteTargets[alias]?.hostname,
             metadataOf(alias).label,
+            metadataOf(alias).note,
+            ...(metadataOf(alias).tags || []),
+            metadataOf(alias).link,
             ...(metadataOf(alias).folders || []),
         ];
-        return searchable.some((value) => String(value || '').toLowerCase().includes(filter));
+        return searchable.some((value) => String(value || '').toLowerCase().includes(textFilter));
     };
     const groupPathMatches = (alias) => {
         const group = organizer.groups.find((candidate) => candidate.id === metadataOf(alias).group);
-        return Boolean(group) && groupPath(organizer, group).toLowerCase().includes(filter);
+        return Boolean(group) && Boolean(textFilter) && tagsMatch(alias) && groupPath(organizer, group).toLowerCase().includes(textFilter);
     };
 
     function childrenOf(node) {
@@ -84,6 +112,10 @@ function buildSidebarRows({ organizer, catalog, filter, preferences }) {
             return (metadataOf(node.host).folders || []).map((folder) => ({ type: 'folder', host: node.host, folder }));
         }
         if (node.type === 'folder') return [];
+        if (node.type === 'recent') {
+            return recentHosts.filter((alias) => catalog.aliases.includes(alias)).slice(0, RECENT_SHOWN)
+                .map((host) => ({ type: 'host', host }));
+        }
         if (node.type === 'favorites') {
             return sortHosts(catalog.aliases.filter((alias) => metadataOf(alias).favorite && hostMatches(alias)))
                 .map((host) => ({ type: 'host', host }));
@@ -105,12 +137,18 @@ function buildSidebarRows({ organizer, catalog, filter, preferences }) {
                 .map((host) => ({ type: 'host', host }));
         }
         const showFavorites = preferences.favorites && catalog.aliases.some((alias) => metadataOf(alias).favorite);
-        return [...(showFavorites ? [{ type: 'favorites' }] : []), ...childrenOf({ type: 'root' })];
+        const showRecent = preferences.showRecent !== false && recentHosts.some((alias) => catalog.aliases.includes(alias));
+        return [
+            ...(showFavorites ? [{ type: 'favorites' }] : []),
+            ...(showRecent ? [{ type: 'recent' }] : []),
+            ...childrenOf({ type: 'root' }),
+        ];
     }
 
     function labelOf(node) {
         if (node.type === 'group') return organizer.groups.find((group) => group.id === node.id)?.name || '';
         if (node.type === 'favorites') return 'Favorites';
+        if (node.type === 'recent') return 'Recent';
         if (node.type === 'host') return displayName(node.host);
         return node.folder;
     }
@@ -135,9 +173,19 @@ function buildSidebarRows({ organizer, catalog, filter, preferences }) {
             label: labelOf(node),
             description: isHost && metadata.label ? node.host : '',
             alias: isHost ? node.host : undefined,
+            note: isHost ? metadata.note : undefined,
+            commands: isHost ? metadata.commands : undefined,
+            forwards: isHost ? metadata.forwards : undefined,
+            tags: isHost ? metadata.tags : undefined,
+            lastConnected: isHost ? lastConnected[node.host] : undefined,
+            openWindow: isHost && openAliases.has(node.host),
+            reachable: isHost ? reachability(node.host) : undefined,
+            link: isHost ? metadata.link : undefined,
             target: isHost ? (catalog.localTargets[node.host] || catalog.remoteTargets[node.host] || {}) : undefined,
+            sshOptions: isHost ? pickSshOptions(catalog.localOptions?.[node.host]) : undefined,
             missing: isHost && !catalog.localAliases.has(node.host) && Boolean(catalog.remoteTargets[node.host]),
             color: resolveColor(organizer, node, preferences.inheritColors),
+            warning: node.type === 'group' ? organizer.groups.find((group) => group.id === node.id)?.warning : undefined,
             groupId,
             children: childrenOf(node).map((child) => buildRow(child, depth + 1)).filter(Boolean),
         };

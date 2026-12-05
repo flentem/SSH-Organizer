@@ -4,8 +4,8 @@
 const { registerCommand } = require('./command-helpers');
 
 const NATIVE_ACTIONS = [
-    'openCurrent', 'open', 'addFolder', 'addGroup', 'move', 'favorite', 'rename',
-    'forgetHost', 'editHost', 'duplicateHost', 'deleteHost', 'removeFolder', 'deleteGroup',
+    'openCurrent', 'open', 'openTerminal', 'copyHostname', 'copyAlias', 'copySshCommand', 'copyAsSshConfig', 'copyPath', 'openLink', 'notes', 'runCommand', 'commands', 'startForward', 'forwards', 'tags', 'addFolder', 'addGroup', 'move', 'favorite', 'rename',
+    'forgetHost', 'editHost', 'duplicateHost', 'deleteHost', 'removeFolder', 'deleteGroup', 'clearRecent',
 ];
 
 /** Color submenu entries; null resets the color, 'custom' opens the HEX form. */
@@ -23,6 +23,9 @@ const NATIVE_COLORS = {
     custom: 'custom',
 };
 
+/** Connection warning submenu entries for groups. */
+const NATIVE_WARNINGS = { none: null, caution: 'caution', danger: 'danger' };
+
 /**
  * @param {typeof import('vscode')} vscode
  * @param {import('vscode').ExtensionContext} context
@@ -32,9 +35,16 @@ function registerNativeMenuCommands(vscode, context, sidebar) {
     for (const action of NATIVE_ACTIONS) {
         registerCommand(vscode, context, 'native.' + action, (rowContext) => sidebar.runNativeMenuAction(action, rowContext));
     }
+    // Same actions under a different title: "SSH Config" in the host's Copy submenu, and
+    // "Rename…" for groups (hosts have "Display Name…" in their Edit submenu).
+    registerCommand(vscode, context, 'native.copyHostSshConfig', (rowContext) => sidebar.runNativeMenuAction('copyAsSshConfig', rowContext));
+    registerCommand(vscode, context, 'native.renameGroup', (rowContext) => sidebar.runNativeMenuAction('rename', rowContext));
+    for (const [name, level] of Object.entries(NATIVE_WARNINGS)) {
+        registerCommand(vscode, context, 'native.warning.' + name, (rowContext) => sidebar.runNativeMenuAction('warning', rowContext, level));
+    }
     for (const [name, color] of Object.entries(NATIVE_COLORS)) {
         registerCommand(vscode, context, 'native.color.' + name, (rowContext) => sidebar.runNativeMenuAction('color', rowContext, color));
     }
 }
 
-module.exports = { registerNativeMenuCommands, NATIVE_ACTIONS, NATIVE_COLORS };
+module.exports = { registerNativeMenuCommands, NATIVE_ACTIONS, NATIVE_COLORS, NATIVE_WARNINGS };

@@ -11,7 +11,7 @@
 // malformed data and rebuilds the snapshot from an allow-list of fields, so arbitrary
 // SSH directives, credentials or unexpected properties can never be carried along.
 const crypto = require('crypto');
-const { isValidHostAlias, normalizeConnectionTarget } = require('../ssh/hosts');
+const { isValidHostAlias, isValidHostname, normalizeConnectionTarget } = require('../ssh/hosts');
 const { isPlainObject, isSafeText, pickDefined } = require('../utils/validation');
 
 const LIMITS = Object.freeze({
@@ -24,10 +24,21 @@ const LIMITS = Object.freeze({
     nameLength: 200,
     aliasLength: 255,
     pathLength: 4096,
+    noteLength: 2000,
+    linkLength: 2048,
+    commands: 30,
+    commandNameLength: 80,
+    commandLength: 1000,
+    forwards: 20,
+    tags: 20,
+    tagDefinitions: 100,
 });
 
-const GROUP_FIELDS = ['id', 'name', 'parent', 'color', 'automatic'];
-const HOST_FIELDS = ['group', 'color', 'favorite', 'label', 'folders', 'folderColors'];
+const GROUP_FIELDS = ['id', 'name', 'parent', 'color', 'automatic', 'warning'];
+
+/** Connection warning levels of a group, shown in windows connected to its hosts. */
+const WARNING_LEVELS = ['caution', 'danger'];
+const HOST_FIELDS = ['group', 'color', 'favorite', 'label', 'folders', 'folderColors', 'note', 'link', 'commands', 'forwards', 'tags', 'added', 'order'];
 
 /** Hex colors, plus the theme color names written by early versions. */
 function isValidColor(color) {
@@ -40,6 +51,62 @@ function isValidRemoteFolder(folder) {
     return isSafeText(folder, LIMITS.pathLength) && folder.startsWith('/');
 }
 
+/** A free-text note: several lines allowed, other control characters not. */
+function isValidNote(note) {
+    return typeof note === 'string'
+        && note.length <= LIMITS.noteLength
+        && !/[\u0000-\u0008\u000b-\u001f\u007f]/.test(note);
+}
+
+/** A web address to open from the sidebar; only http and https are allowed. */
+function isValidLink(link) {
+    if (!isSafeText(link, LIMITS.linkLength) || /\s/.test(link)) return false;
+    try {
+        return ['http:', 'https:'].includes(new URL(link).protocol);
+    } catch {
+        return false;
+    }
+}
+
+/** Saved commands: `[{ name, command }]`, each a single line. */
+function isValidCommandList(commands) {
+    return Array.isArray(commands)
+        && commands.length <= LIMITS.commands
+        && commands.every((entry) => isPlainObject(entry)
+            && isSafeText(entry.name, LIMITS.commandNameLength) && entry.name.trim() !== ''
+            && isSafeText(entry.command, LIMITS.commandLength) && entry.command.trim() !== '');
+}
+
+/** A tag: lowercase letters, digits and `_ . : + -`, at most 40 characters, e.g. `client:acme`. */
+const TAG_PATTERN = /^[a-z0-9_.:+-]{1,40}$/;
+
+function isValidTagList(tags) {
+    return Array.isArray(tags) && tags.length <= LIMITS.tags && tags.every((tag) => typeof tag === 'string' && TAG_PATTERN.test(tag))
+        && new Set(tags).size === tags.length;
+}
+
+/** Tags defined in the settings, with a color: `[{ name, color }]`, names unique. */
+function isValidTagDefinitions(definitions) {
+    return Array.isArray(definitions)
+        && definitions.length <= LIMITS.tagDefinitions
+        && definitions.every((entry) => isPlainObject(entry) && typeof entry.name === 'string' && TAG_PATTERN.test(entry.name)
+            && typeof entry.color === 'string' && /^#[0-9a-f]{6}$/i.test(entry.color))
+        && new Set(definitions.map((entry) => entry.name)).size === definitions.length;
+}
+
+const isValidPortNumber = (port) => Number.isInteger(port) && port >= 1 && port <= 65535;
+
+/** Saved port forwards: `[{ name, localPort, remoteHost, remotePort }]`. */
+function isValidForwardList(forwards) {
+    return Array.isArray(forwards)
+        && forwards.length <= LIMITS.forwards
+        && forwards.every((entry) => isPlainObject(entry)
+            && isSafeText(entry.name, LIMITS.commandNameLength) && entry.name.trim() !== ''
+            && isValidPortNumber(entry.localPort)
+            && isValidPortNumber(entry.remotePort)
+            && isValidHostname(entry.remoteHost));
+}
+
 function isOptional(value, check) {
     return value === undefined || check(value);
 }
@@ -50,6 +117,7 @@ function isValidGroup(group) {
         && isSafeText(group.name, LIMITS.nameLength) && group.name !== ''
         && isOptional(group.automatic, (value) => typeof value === 'boolean')
         && isValidColor(group.color)
+        && isOptional(group.warning, (value) => WARNING_LEVELS.includes(value))
         && (group.parent === null || isOptional(group.parent, (value) => isSafeText(value, LIMITS.idLength)));
 }
 
@@ -70,7 +138,14 @@ function isValidHostMetadata(metadata, groupIds) {
         && isOptional(metadata.favorite, (value) => typeof value === 'boolean')
         && isOptional(metadata.label, (value) => isSafeText(value, LIMITS.nameLength))
         && isOptional(metadata.folders, isValidFolderList)
-        && isOptional(metadata.folderColors, isValidFolderColorList);
+        && isOptional(metadata.folderColors, isValidFolderColorList)
+        && isOptional(metadata.note, isValidNote)
+        && isOptional(metadata.link, isValidLink)
+        && isOptional(metadata.commands, isValidCommandList)
+        && isOptional(metadata.forwards, isValidForwardList)
+        && isOptional(metadata.tags, isValidTagList)
+        && isOptional(metadata.added, (value) => Number.isSafeInteger(value) && value > 0)
+        && isOptional(metadata.order, (value) => Number.isSafeInteger(value) && value >= 0);
 }
 
 function isValidSnapshotAlias(alias) {
@@ -118,6 +193,13 @@ function validateSnapshot(data) {
             throw new Error('Invalid host metadata');
         }
         hosts[alias] = pickDefined(metadata, HOST_FIELDS);
+        if (metadata.commands) {
+            hosts[alias].commands = metadata.commands.map((entry) => pickDefined(entry, ['name', 'command']));
+        }
+        if (metadata.forwards) {
+            hosts[alias].forwards = metadata.forwards.map((entry) => pickDefined(entry, ['name', 'localPort', 'remoteHost', 'remotePort']));
+        }
+        if (metadata.tags) hosts[alias].tags = [...metadata.tags];
         if (metadata.folderColors) {
             hosts[alias].folderColors = metadata.folderColors.map((entry) => pickDefined(entry, ['path', 'color']));
         }
@@ -129,7 +211,11 @@ function validateSnapshot(data) {
         targets[alias] = normalizeConnectionTarget(target);
     }
 
-    return { groups, hosts, targets };
+    // Tag definitions are optional and only included when there are any, so snapshots
+    // without tags stay identical to those of earlier versions.
+    if (data.tags !== undefined && !isValidTagDefinitions(data.tags)) throw new Error('Invalid tags');
+    const tags = (data.tags || []).map((entry) => ({ name: entry.name, color: entry.color.toLowerCase() }));
+    return { groups, hosts, targets, ...(tags.length ? { tags } : {}) };
 }
 
 /** Sort object keys recursively so equal data always serializes identically. */
@@ -146,4 +232,4 @@ function hashSnapshot(value) {
     return crypto.createHash('sha256').update(JSON.stringify(canonicalize(value))).digest('hex');
 }
 
-module.exports = { LIMITS, validateSnapshot, hashSnapshot, isValidColor, isValidRemoteFolder };
+module.exports = { LIMITS, WARNING_LEVELS, validateSnapshot, hashSnapshot, isValidColor, isValidRemoteFolder, isValidNote, isValidLink, isValidCommandList, isValidForwardList, isValidTagList, isValidTagDefinitions, TAG_PATTERN };

@@ -2,7 +2,7 @@
 // Tracks the local OpenSSH configuration used by Microsoft Remote - SSH.
 const os = require('os');
 const path = require('path');
-const { readHostAliases, readConnectionTargets, expandHome } = require('./config-reader');
+const { readHostAliases, readConnectionTargets, readHostOptions, expandHome } = require('./config-reader');
 
 /**
  * Resolve the SSH configuration file the same way Remote - SSH does.
@@ -29,6 +29,8 @@ class SshConfigService {
         this.warnings = [];
         /** HostName/User/Port of simple Host blocks in the main configuration file. */
         this.targets = {};
+        /** IdentityFile/ProxyJump of simple Host blocks in the main file; local only, never synchronized. */
+        this.options = {};
     }
 
     configFile() {
@@ -41,8 +43,10 @@ class SshConfigService {
         ({ hosts: this.aliases, warnings: this.warnings } = readHostAliases(file));
         try {
             this.targets = readConnectionTargets(file);
+            this.options = readHostOptions(file);
         } catch {
             this.targets = {};
+            this.options = {};
         }
     }
 

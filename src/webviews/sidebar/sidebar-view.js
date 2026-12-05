@@ -8,6 +8,8 @@ const { buildSidebarRows, nodeId } = require('../../organization/tree');
 const { renderWebviewHtml, webviewOptions } = require('../shared/webview-html');
 const {
     ROW_ACTIONS,
+    BULK_ROW_ACTIONS,
+    MAX_BULK_ROWS,
     ROW_FORM_ACTIONS,
     TOOLBAR_FORM_ACTIONS,
     TOOLBAR_ACTIONS,
@@ -21,7 +23,12 @@ const MAX_SEARCH_LENGTH = 200;
  * @typedef {object} SidebarHandlers
  * @property {(action: string, node?: object) => Promise<unknown>} runAction run an `sshOrganizer.<action>` command
  * @property {(action: string, node: object | undefined, value: unknown) => Promise<void>} submitForm
- * @property {(alias: string, target: object | null) => Promise<string | undefined>} moveHost returns a created group id
+ * @property {(aliases: string[], target: object | null, placement?: { relativeTo: string, place: string }) => Promise<string | undefined>} moveHosts
+ *   returns a created group id; `placement` positions the hosts in the custom order
+ * @property {(sortOrder: string) => Promise<void>} setSort
+ * @property {(groupId: string, placement: { position: string, targetId?: string }) => Promise<void>} moveGroup
+ * @property {(action: string, nodes: object[], value: unknown) => Promise<void>} runBulk apply an action to several rows
+ * @property {() => Promise<string | undefined>} pickIdentityFile let the user choose a private key file
  */
 
 class SidebarViewProvider {
@@ -65,12 +72,17 @@ class SidebarViewProvider {
             catalog: this.app.catalog(),
             filter: this.app.searchText,
             preferences,
+            recentHosts: this.app.store.readRecentHosts(),
+            lastConnected: this.app.store.readLastConnected(),
+            openAliases: new Set(this.app.openWindows ? this.app.openWindows.openWindows().keys() : []),
+            reachability: (alias) => this.app.reachability?.statusOf(alias),
         });
         this.nodesById = nodesById;
         this.post({
             type: 'data',
             rows,
             rowActions: ROW_ACTIONS,
+            bulkActions: BULK_ROW_ACTIONS,
             status: this.app.statusDetail(),
             settings: this.app.webviewState(),
         });
@@ -95,9 +107,9 @@ class SidebarViewProvider {
      * Handle a command from VS Code's native context menu on a row.
      * @param {string} action
      * @param {object} context the `data-vscode-context` of the row, supplied by VS Code
-     * @param {string | null} [colorValue] for color commands
+     * @param {string | null} [value] for color and warning commands
      */
-    async runNativeMenuAction(action, context, colorValue) {
+    async runNativeMenuAction(action, context, value) {
         const fromThisView = this.view
             && context?.webview === VIEW_ID
             && context.webviewSection === 'sshOrganizerRow'
@@ -106,8 +118,13 @@ class SidebarViewProvider {
         const node = this.nodesById.get(context.sshOrganizerNode);
         if (!node || context.sshOrganizerKind !== node.type || !rowSupportsAction(node, action)) return;
 
-        if (action === 'color' && colorValue !== 'custom') {
-            await this.handlers.submitForm('color', node, colorValue);
+        if (action === 'runCommand' || action === 'startForward' || action === 'tags') {
+            await this.handlers.runAction(action, node);
+            return;
+        }
+        // Color and warning entries carry their value; "custom" color opens the HEX form.
+        if ((action === 'color' && value !== 'custom') || action === 'warning') {
+            await this.handlers.submitForm(action, node, value ?? null);
             return;
         }
         if (ROW_FORM_ACTIONS.includes(action)) {
@@ -136,6 +153,24 @@ class SidebarViewProvider {
                 break;
             case 'move':
                 this.handleMove(message);
+                break;
+            case 'bulk':
+                this.handleBulk(message);
+                break;
+            case 'moveGroup':
+                this.handleMoveGroup(message);
+                break;
+            case 'setSort':
+                if (typeof message.value !== 'string') return;
+                Promise.resolve().then(() => this.handlers.setSort(message.value)).catch(() => {});
+                break;
+            case 'pickIdentityFile':
+                Promise.resolve()
+                    .then(() => this.handlers.pickIdentityFile())
+                    .then(
+                        (path) => path && this.post({ type: 'identityFile', path }),
+                        (error) => this.post({ type: 'formResult', ok: false, error: error.message }),
+                    );
                 break;
             default:
                 break;
@@ -173,13 +208,50 @@ class SidebarViewProvider {
             );
     }
 
+    /** A group was dropped before, after or inside another group, or on the empty area. */
+    handleMoveGroup({ group, target, position }) {
+        const node = this.nodesById.get(group);
+        if (node?.type !== 'group') return;
+        let placement;
+        if (position === 'root' && target === null) {
+            placement = { position };
+        } else {
+            const targetNode = this.nodesById.get(target);
+            if (targetNode?.type !== 'group' || !['before', 'after', 'inside'].includes(position)) return;
+            placement = { position, targetId: targetNode.id };
+        }
+        Promise.resolve()
+            .then(() => this.handlers.moveGroup(node.id, placement))
+            .catch((error) => this.post({ type: 'formResult', ok: false, error: error.message }));
+    }
+
     /**
-     * A host was dropped. `destinationGroup` (null = top level) moves it; `target` set to
-     * another host's row id creates a new group containing both hosts.
+     * An action for several selected rows. Every row must exist and support the action.
+     * The answer is sent as a `formResult`, like a form.
+     */
+    handleBulk({ action, ids, value }) {
+        if (!Array.isArray(ids) || ids.length < 1 || ids.length > MAX_BULK_ROWS) return;
+        const nodes = [...new Set(ids)].map((id) => (typeof id === 'string' ? this.nodesById.get(id) : undefined));
+        const allowed = nodes.every((node) => node && (BULK_ROW_ACTIONS[node.type] || []).includes(action));
+        if (!allowed) return;
+        Promise.resolve()
+            .then(() => this.handlers.runBulk(action, nodes, value))
+            .then(
+                () => this.post({ type: 'formResult', ok: true }),
+                (error) => this.post({ type: 'formResult', ok: false, error: error.message }),
+            );
+    }
+
+    /**
+     * Hosts were dropped. `host` is the dragged row; `hosts` lists all rows when several
+     * selected hosts were dragged. `destinationGroup` (null = top level) moves them; `target`
+     * set to another host's row id creates a new group containing all of them.
      */
     handleMove(message) {
-        const source = this.nodesById.get(message.host);
-        if (source?.type !== 'host') return;
+        const ids = Array.isArray(message.hosts) ? message.hosts : [message.host];
+        if (ids.length < 1 || ids.length > MAX_BULK_ROWS || !ids.includes(message.host)) return;
+        const sources = [...new Set(ids)].map((id) => (typeof id === 'string' ? this.nodesById.get(id) : undefined));
+        if (!sources.every((node) => node?.type === 'host')) return;
 
         let target;
         if (Object.hasOwn(message, 'destinationGroup')) {
@@ -190,13 +262,23 @@ class SidebarViewProvider {
             target = null;
         } else {
             const targetNode = this.nodesById.get(message.target);
+            if (targetNode?.type === 'host' && sources.some((node) => node.host === targetNode.host)) return;
             if (targetNode?.type === 'host') target = { type: 'host', host: targetNode.host };
             else if (targetNode?.type === 'group') target = { type: 'group', id: targetNode.id };
             else return;
         }
 
+        // Custom order: "before" or "after" another host.
+        let placement;
+        if (message.relativeTo !== undefined) {
+            const relative = this.nodesById.get(message.relativeTo);
+            if (relative?.type !== 'host' || !['before', 'after'].includes(message.place)) return;
+            if (sources.some((node) => node.host === relative.host)) return;
+            placement = { relativeTo: relative.host, place: message.place };
+        }
+
         Promise.resolve()
-            .then(() => this.handlers.moveHost(source.host, target))
+            .then(() => this.handlers.moveHosts(sources.map((node) => node.host), target, placement))
             .then(
                 (createdGroupId) => {
                     if (createdGroupId) this.post({ type: 'revealGroup', key: nodeId({ type: 'group', id: createdGroupId }) });

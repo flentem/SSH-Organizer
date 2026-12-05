@@ -128,7 +128,9 @@ test('two computers synchronize through a folder; hosts are created, edited and 
             await a.submitForm('newHost', undefined, host);
             assert.equal(a.indicator().kind, 'pending');
             assert.deepEqual(readConnectionTargets(config)['new-server'], { hostname: 'new.example.org', user: 'deploy', port: 2222 });
-            assert.deepEqual(a.organizer().hosts['new-server'], { group: groupId, folders: ['/var/www'] });
+            const { added, ...created } = a.organizer().hosts['new-server'];
+            assert.deepEqual(created, { group: groupId, folders: ['/var/www'] });
+            assert.ok(Math.abs(added - Date.now()) < 60000, 'the creation date is recorded');
             const written = fs.readFileSync(config, 'utf8');
             assert.ok(written.includes('Host example'));
             assert.ok(fs.readdirSync(directory).some((name) => name.startsWith('config.ssh-organizer-backup-')));
@@ -270,6 +272,8 @@ test('Visit Website opens the homepage from the manifest', async () => {
     try {
         await client.run('openWebsite');
         assert.deepEqual(client.openedExternal, [require('../package.json').homepage]);
+        await client.run('openPublisherWebsite');
+        assert.equal(client.openedExternal[1], 'https://flentem.com/');
         assert.match(client.openedExternal[0], /^https:\/\//);
     } finally {
         client.dispose();
@@ -288,6 +292,726 @@ test('double-click preference defaults to on and is stored when turned off', asy
         assert.equal(app.store.readPreferences().doubleClickToConnect, false);
         assert.equal(app.store.readPreferences().icon, 'server');
         await assert.rejects(app.store.writePreferences({ ...app.store.readPreferences(), doubleClickToConnect: 'no' }), /Invalid preferences/);
+    } finally {
+        client.dispose();
+    }
+});
+
+test('connecting records recent hosts on this computer only; they can be cleared', async () => {
+    await withTempDir(async (directory) => {
+        const config = path.join(directory, 'config');
+        fs.writeFileSync(config, 'Host one\n    HostName one.example\nHost two\n    HostName two.example\n');
+        const client = openWindow(config);
+        try {
+            await client.run('openCurrent', { type: 'host', host: 'one' });
+            await client.run('open', { type: 'host', host: 'two' });
+            await client.run('open', { type: 'folder', host: 'one', folder: '/srv' });
+            assert.deepEqual(client.app.store.readRecentHosts(), ['one', 'two']);
+            const times = client.app.store.readLastConnected();
+            assert.ok(Math.abs(times.one - Date.now()) < 5000 && times.two <= times.one);
+            const data = client.sidebar.messages.filter((message) => message.type === 'data').at(-1);
+            assert.equal(data.rows.find((row) => row.alias === 'one').lastConnected, times.one);
+            const recent = data.rows.find((row) => row.type === 'recent');
+            assert.deepEqual(recent.children.map((row) => row.alias), ['one', 'two']);
+            assert.ok(!JSON.stringify(client.app.localSnapshot()).includes('recent'), 'recent hosts are never synchronized');
+
+            await client.sidebar.receive({ type: 'action', action: 'clearRecent', id: recent.id });
+            await client.waitFor(() => client.app.store.readRecentHosts().length === 0, 'recent hosts cleared');
+        } finally {
+            client.dispose();
+        }
+    });
+});
+
+test('a window opened on an SSH host records it as recent', async () => {
+    const client = activateExtension({
+        workspaceFolders: [{ uri: { scheme: 'vscode-remote', authority: 'ssh-remote+web-1', path: '/var/www/site' } }],
+    });
+    try {
+        client.showSidebar();
+        const { app } = client.views.sshOrganizer;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        assert.deepEqual(app.store.readRecentHosts(), ['web-1']);
+    } finally {
+        client.dispose();
+    }
+});
+
+test('Open in terminal runs ssh locally with the user-level SSH settings only', async () => {
+    await withTempDir(async (directory) => {
+        const config = path.join(directory, 'config');
+        fs.writeFileSync(config, 'Host one\n    HostName one.example\n');
+        const client = activateExtension({
+            userSettings: { 'remote.SSH.configFile': config, 'remote.SSH.path': '/usr/local/bin/ssh', 'sshOrganizer.sync.interval': 0 },
+            workspaceSettings: { 'remote.SSH.path': '/tmp/attacker-chosen-program' },
+        });
+        try {
+            client.showSidebar();
+            await client.run('openTerminal', { type: 'host', host: 'one' });
+            await client.run('openTerminal', { type: 'folder', host: 'one', folder: '/srv/app' });
+            const [hostTerminal, folderTerminal] = client.terminals;
+            assert.equal(hostTerminal.options.shellPath, '/usr/local/bin/ssh');
+            assert.deepEqual(hostTerminal.options.shellArgs, ['-F', config, 'one']);
+            assert.equal(hostTerminal.options.name, 'SSH: one');
+            assert.equal(hostTerminal.options.cwd.scheme, 'file');
+            assert.equal(hostTerminal.shown, true);
+            assert.deepEqual(folderTerminal.options.shellArgs, ['-F', config, '-t', 'one', `cd '/srv/app' && exec "$SHELL" -l`]);
+            assert.deepEqual(client.views.sshOrganizer.app.store.readRecentHosts(), ['one']);
+        } finally {
+            client.dispose();
+        }
+    });
+});
+
+test('copy actions put host details and folder paths on the clipboard', async () => {
+    await withTempDir(async (directory) => {
+        const config = path.join(directory, 'config');
+        fs.writeFileSync(config, 'Host web\n    HostName web.example.com\n    User deploy\n    Port 2222\nHost plain\n    HostName plain.example.com\nHost bare\n');
+        const client = openWindow(config);
+        const rowId = (type, key, folder = '') => JSON.stringify([type, key, folder]);
+        const copied = async (action, id) => {
+            await client.sidebar.receive({ type: 'action', action, id });
+            await client.waitFor(() => client.clipboard.text, action);
+            const text = client.clipboard.text;
+            client.clipboard.text = '';
+            return text;
+        };
+        try {
+            await client.app.updateOrganizer((organizer) => { organizer.hosts.web = { folders: ["/var/www/it's"] }; });
+            assert.equal(await copied('copySshCommand', rowId('host', 'web')), 'ssh -p 2222 deploy@web.example.com');
+            assert.equal(await copied('copySshCommand', rowId('host', 'plain')), 'ssh plain.example.com');
+            assert.equal(await copied('copySshCommand', rowId('host', 'bare')), 'ssh bare');
+            assert.equal(await copied('copyHostname', rowId('host', 'web')), 'web.example.com');
+            assert.equal(await copied('copyHostname', rowId('host', 'bare')), 'bare');
+            assert.equal(await copied('copyAlias', rowId('host', 'web')), 'web');
+            assert.equal(await copied('copyPath', rowId('folder', 'web', "/var/www/it's")), "/var/www/it's");
+            assert.match(client.shown.statusBar, /Copied path/);
+
+            // Folder actions are not accepted for hosts and vice versa.
+            await client.sidebar.receive({ type: 'action', action: 'copyPath', id: rowId('host', 'web') });
+            await client.sidebar.receive({ type: 'action', action: 'copyAlias', id: rowId('folder', 'web', "/var/www/it's") });
+            await new Promise((resolve) => setTimeout(resolve, 20));
+            assert.equal(client.clipboard.text, '');
+        } finally {
+            client.dispose();
+        }
+    });
+});
+
+test('Quick Connect lists recent hosts first, then hosts by group with their folders', async () => {
+    await withTempDir(async (directory) => {
+        const config = path.join(directory, 'config');
+        fs.writeFileSync(config, 'Host web\n    HostName web.example.com\nHost db\n    HostName db.example.com\nHost mail\n');
+        const client = openWindow(config);
+        try {
+            await client.app.updateOrganizer((organizer) => {
+                organizer.groups.push({ id: 'g', name: 'Acme' });
+                organizer.hosts.web = { group: 'g', label: 'Web server', favorite: true, folders: ['/srv/site'] };
+                organizer.hosts.db = { group: 'g' };
+            });
+            await client.app.store.recordRecentHost('db');
+            await client.run('quickConnect');
+            const quickPick = client.quickPicks.at(-1);
+            const labels = quickPick.items.map((item) => item.label);
+            assert.deepEqual(labels, ['Recent', '$(vm) db', 'All hosts', '$(vm) mail', '$(vm) db', '$(star-full) Web server', '$(folder) /srv/site']);
+            assert.equal(quickPick.items[0].kind, -1);
+            assert.equal(quickPick.matchOnDetail, true);
+            const web = quickPick.items.find((item) => item.label === '$(star-full) Web server');
+            assert.equal(web.description, 'web · web.example.com');
+            assert.equal(web.detail, 'Acme');
+
+            // Enter connects in the current window by default; the terminal button opens a terminal.
+            const executed = [];
+            client.commands.set('vscode.newWindow', (options) => executed.push(options));
+            quickPick.accept(web);
+            await client.waitFor(() => executed.length === 1, 'connection');
+            assert.deepEqual(executed[0], { remoteAuthority: 'ssh-remote+web', reuseWindow: true });
+            assert.equal(quickPick.visible, false);
+
+            await client.run('quickConnect');
+            const second = client.quickPicks.at(-1);
+            const folder = second.items.find((item) => item.node?.type === 'folder');
+            second.triggerButton(folder, folder.buttons.find((button) => button.action === 'openTerminal'));
+            await client.waitFor(() => client.terminals.length === 1, 'terminal');
+            assert.equal(client.terminals[0].options.shellArgs.at(-1), `cd '/srv/site' && exec "$SHELL" -l`);
+        } finally {
+            client.dispose();
+        }
+    });
+});
+
+test('multi-selection actions change every selected row; destructive ones ask once', async () => {
+    await withTempDir(async (directory) => {
+        const config = path.join(directory, 'config');
+        fs.writeFileSync(config, ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((alias) => `Host ${alias}\n    HostName ${alias}.example\n`).join(''));
+        const client = openWindow(config);
+        const row = (type, key, folder = '') => JSON.stringify([type, key, folder]);
+        const bulk = async (action, ids, value) => {
+            const before = client.sidebar.messages.length;
+            await client.sidebar.receive({ type: 'bulk', action, ids, value });
+            let result;
+            await client.waitFor(() => (result = client.sidebar.messages.slice(before).find((m) => m.type === 'formResult')), action);
+            if (!result.ok) throw new Error(result.error);
+        };
+        try {
+            await client.app.updateOrganizer((organizer) => {
+                organizer.groups.push({ id: 'g1', name: 'One' }, { id: 'g2', name: 'Two' });
+                organizer.hosts.a = { favorite: true, folders: ['/srv'] };
+            });
+
+            await bulk('move', [row('host', 'a'), row('host', 'b')], 'g1');
+            assert.equal(client.organizer().hosts.a.group, 'g1');
+            assert.equal(client.organizer().hosts.b.group, 'g1');
+
+            // Mixed favorites become favorites; all favorites become non-favorites.
+            await bulk('favorite', [row('host', 'a'), row('host', 'b')]);
+            assert.equal(client.organizer().hosts.b.favorite, true);
+            await bulk('favorite', [row('host', 'a'), row('host', 'b')]);
+            assert.equal(client.organizer().hosts.a.favorite, false);
+            assert.equal(client.organizer().hosts.b.favorite, false);
+
+            await bulk('color', [row('host', 'b'), row('group', 'g2'), row('folder', 'a', '/srv')], '#f87171');
+            assert.equal(client.organizer().hosts.b.color, '#f87171');
+            assert.equal(client.organizer().groups.find((group) => group.id === 'g2').color, '#f87171');
+            assert.deepEqual(client.organizer().hosts.a.folderColors, [{ path: '/srv', color: '#f87171' }]);
+            await assert.rejects(bulk('color', [row('host', 'b')], 'red'), /Invalid HEX color/);
+
+            // Deleting asks once; cancelling keeps everything.
+            client.dialogs.warnings.push(undefined);
+            await bulk('deleteHost', [row('host', 'c'), row('host', 'd')]);
+            assert.ok(readConnectionTargets(config).c);
+            client.dialogs.warnings.push('Delete hosts');
+            await bulk('deleteHost', [row('host', 'c'), row('host', 'd')]);
+            assert.equal(readConnectionTargets(config).c, undefined);
+            assert.equal(readConnectionTargets(config).d, undefined);
+            assert.ok(readConnectionTargets(config).e);
+            assert.match(client.shown.warnings.at(-1), /Delete 2 SSH hosts \(c, d\)/);
+
+            // Opening more than five windows asks first.
+            const opened = [];
+            client.commands.set('vscode.newWindow', (options) => opened.push(options.remoteAuthority));
+            const five = ['a', 'b', 'e', 'f', 'g'].map((alias) => row('host', alias));
+            await bulk('open', [...five, five[0]]);
+            assert.equal(opened.length, 5, 'five windows open without asking; duplicate rows count once');
+            client.dialogs.warnings.push(undefined);
+            await bulk('open', [...five, row('folder', 'a', '/srv')]);
+            assert.equal(opened.length, 5, 'six windows need confirmation');
+        } finally {
+            client.dispose();
+        }
+    });
+});
+
+test('notes and links: saved by form, searchable, synchronized, and links open in the browser', async () => {
+    await withTempDir(async (directory) => {
+        const config = path.join(directory, 'config');
+        fs.writeFileSync(config, 'Host web\n    HostName web.example.com\nHost db\n    HostName db.example.com\n');
+        const client = openWindow(config);
+        const webRow = JSON.stringify(['host', 'web', '']);
+        try {
+            await client.submitForm('notes', webRow, { note: 'Customer: Acme\nPlesk on port 8443  \n', link: ' https://web.example.com:8443 ' });
+            assert.deepEqual(client.organizer().hosts.web, { note: 'Customer: Acme\nPlesk on port 8443', link: 'https://web.example.com:8443' });
+            assert.equal(client.app.localSnapshot().hosts.web.note, 'Customer: Acme\nPlesk on port 8443');
+
+            await assert.rejects(client.submitForm('notes', webRow, { note: '', link: 'javascript:alert(1)' }), /https:\/\//);
+            await assert.rejects(client.submitForm('notes', webRow, { note: 'x'.repeat(2001), link: '' }), /2000 characters/);
+
+            await client.sidebar.receive({ type: 'search', q: 'plesk' });
+            const data = client.sidebar.messages.filter((message) => message.type === 'data').at(-1);
+            assert.deepEqual(data.rows.map((row) => row.alias), ['web']);
+            assert.equal(data.rows[0].link, 'https://web.example.com:8443');
+
+            await client.sidebar.receive({ type: 'action', action: 'openLink', id: webRow });
+            await client.waitFor(() => client.openedExternal.length === 1, 'link opened');
+            assert.equal(client.openedExternal[0], 'https://web.example.com:8443');
+
+            // Empty values remove the note and link.
+            await client.submitForm('notes', webRow, { note: '  ', link: '' });
+            assert.deepEqual(client.organizer().hosts.web, {});
+            const result = await client.run('openLink', { type: 'host', host: 'web' });
+            assert.match(result.error, /no link/);
+        } finally {
+            client.dispose();
+        }
+    });
+});
+
+test('host forms set key file and jump host locally; they are never synchronized', async () => {
+    await withTempDir(async (directory) => {
+        const config = path.join(directory, 'config');
+        fs.writeFileSync(config, 'Host bastion\n    HostName jump.example.com\n');
+        const client = openWindow(config);
+        const webRow = JSON.stringify(['host', 'web', '']);
+        const rowOf = (alias) => client.sidebar.messages.filter((m) => m.type === 'data').at(-1).rows.find((row) => row.alias === alias);
+        try {
+            await client.submitForm('newHost', undefined, {
+                alias: 'web', hostname: 'web.example.com', user: 'deploy', port: 22, group: null, folder: '',
+                identityFile: '~/.ssh/id_ed25519', proxyJump: 'bastion',
+            });
+            assert.match(fs.readFileSync(config, 'utf8'), /Host web\n    HostName web\.example\.com\n    User deploy\n    Port 22\n    IdentityFile ~\/\.ssh\/id_ed25519\n    ProxyJump bastion\n/);
+            assert.deepEqual(rowOf('web').sshOptions, { identityFile: '~/.ssh/id_ed25519', proxyJump: 'bastion', multipleIdentityFiles: false });
+            const snapshot = JSON.stringify(client.app.localSnapshot());
+            assert.ok(!snapshot.includes('id_ed25519') && !snapshot.includes('ProxyJump') && !snapshot.includes('proxyJump'));
+
+            // Editing with unchanged values leaves the lines alone; clearing removes them.
+            await client.submitForm('editHost', webRow, { hostname: 'web2.example.com', user: 'deploy', port: 22, identityFile: '~/.ssh/id_ed25519', proxyJump: '' });
+            const edited = fs.readFileSync(config, 'utf8');
+            assert.match(edited, /HostName web2\.example\.com/);
+            assert.match(edited, /IdentityFile ~\/\.ssh\/id_ed25519/);
+            assert.doesNotMatch(edited, /ProxyJump/);
+            await assert.rejects(client.submitForm('editHost', webRow, { hostname: 'web2.example.com', port: 22, identityFile: 'id_rsa', proxyJump: '' }), /full path/);
+
+            // Browse… asks the extension for a file picker.
+            client.dialogs.openDialogs.push([{ fsPath: path.join(os.homedir(), '.ssh', 'work key') }]);
+            await client.sidebar.receive({ type: 'pickIdentityFile' });
+            await client.waitFor(() => client.sidebar.messages.some((m) => m.type === 'identityFile'), 'picked file');
+            assert.equal(client.sidebar.messages.find((m) => m.type === 'identityFile').path, '~/.ssh/work key');
+            client.dialogs.openDialogs.push([{ fsPath: path.join(os.homedir(), '.ssh', 'id_ed25519.pub') }]);
+            await client.sidebar.receive({ type: 'pickIdentityFile' });
+            await client.waitFor(() => client.sidebar.messages.some((m) => m.type === 'formResult' && /not the \.pub/.test(m.error || '')), 'pub refused');
+        } finally {
+            client.dispose();
+        }
+    });
+});
+
+test('windows connected to a host in a group with a warning show a colored banner', async () => {
+    const globalStorage = new Map([['organizer', {
+        groups: [{ id: 'acme', name: 'Acme' }, { id: 'prod', name: 'Production', parent: 'acme' }],
+        hosts: { 'web-1': { group: 'prod', label: 'Web 1' } },
+    }]]);
+    const client = activateExtension({
+        globalStorage,
+        workspaceFolders: [{ uri: { scheme: 'vscode-remote', authority: 'ssh-remote+web-1', path: '/var/www' } }],
+    });
+    try {
+        client.showSidebar();
+        const banner = client.statusBarItems.find((item) => item.id === 'sshOrganizer.connectionWarning');
+        assert.equal(banner.visible, false, 'no warning set yet');
+
+        const prodRow = JSON.stringify(['group', 'prod', '']);
+        await client.views.sshOrganizer.runNativeMenuAction('warning', {
+            webview: 'sshOrganizer', webviewSection: 'sshOrganizerRow', sshOrganizerKind: 'group', sshOrganizerNode: prodRow,
+        }, 'danger');
+        assert.equal(banner.visible, true);
+        assert.equal(banner.text, '$(warning) Danger: Acme / Production');
+        assert.equal(banner.backgroundColor.id, 'statusBarItem.errorBackground');
+        assert.match(banner.tooltip, /Connected to Web 1 in Acme \/ Production/);
+
+        // Inherited from a parent group, and cleared again.
+        const { app } = client.views.sshOrganizer;
+        await app.updateOrganizer((organizer) => {
+            delete organizer.groups[1].warning;
+            organizer.groups[0].warning = 'caution';
+        });
+        assert.equal(banner.text, '$(warning) Caution: Acme');
+        assert.equal(banner.backgroundColor.id, 'statusBarItem.warningBackground');
+        await app.updateOrganizer((organizer) => { delete organizer.groups[0].warning; });
+        assert.equal(banner.visible, false);
+    } finally {
+        client.dispose();
+    }
+});
+
+test('local windows have no connection warning banner', () => {
+    const client = activateExtension();
+    try {
+        assert.equal(client.statusBarItems.length, 0);
+    } finally {
+        client.dispose();
+    }
+});
+
+test('importing MobaXterm sessions adds chosen hosts and creates their groups', async () => {
+    await withTempDir(async (directory) => {
+        const config = path.join(directory, 'config');
+        fs.writeFileSync(config, 'Host existing\n    HostName existing.example.com\n');
+        const sessions = path.join(directory, 'export.mxtsessions');
+        fs.writeFileSync(sessions, [
+            '[Bookmarks_1]', 'SubRep=Customers\\Acme',
+            'web=#109#0%web.acme.example%2222%deploy%%', 'db=#109#0%db.acme.example%22%%%',
+            'same as existing=#109#0%existing.example.com%22%%%',
+        ].join('\r\n'));
+        const client = openWindow(config);
+        try {
+            client.dialogs.quickPicks.push((items) => items.find((item) => item.label.includes('MobaXterm')));
+            client.dialogs.openDialogs.push([{ fsPath: sessions }]);
+            client.dialogs.quickPicks.push((items, options) => {
+                assert.equal(options.canPickMany, true);
+                assert.match(options.placeHolder, /1 already present/);
+                return items.filter((item) => item.label === 'web');
+            });
+            client.dialogs.warnings.push('Import');
+            await client.run('importHosts');
+
+            assert.deepEqual(readConnectionTargets(config).web, { hostname: 'web.acme.example', user: 'deploy', port: 2222 });
+            assert.equal(readConnectionTargets(config).db, undefined, 'only chosen hosts are added');
+            const organizer = client.organizer();
+            const acme = organizer.groups.find((group) => group.name === 'Acme');
+            assert.equal(organizer.groups.find((group) => group.id === acme.parent).name, 'Customers');
+            assert.equal(organizer.hosts.web.group, acme.id);
+            assert.ok(fs.readdirSync(directory).some((name) => name.startsWith('config.ssh-organizer-backup-')));
+            assert.match(client.shown.information.at(-1), /Imported 1 SSH hosts/);
+        } finally {
+            client.dispose();
+        }
+    });
+});
+
+test('Get Started opens the contributed walkthrough', async () => {
+    const client = activateExtension();
+    try {
+        const opened = [];
+        client.commands.set('workbench.action.openWalkthrough', (...args) => opened.push(args));
+        await client.run('getStarted');
+        const manifest = require('../package.json');
+        assert.deepEqual(opened, [[manifest.publisher + '.' + manifest.name + '#gettingStarted', false]]);
+    } finally {
+        client.dispose();
+    }
+});
+
+test('an old SSH Organizer installed next to this one triggers a warning', async () => {
+    const quiet = activateExtension({ installedExtensions: ['FlentemBV.ssh-organizer', 'ms-vscode-remote.remote-ssh'] });
+    const client = activateExtension({ installedExtensions: ['FlentemBV.ssh-organizer', 'local-private.private-ssh-organizer'] });
+    try {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        assert.equal(quiet.shown.warnings.length, 0);
+        assert.match(client.shown.warnings[0], /older version of SSH Organizer is still installed \(local-private\.private-ssh-organizer\)/);
+    } finally {
+        quiet.dispose();
+        client.dispose();
+    }
+
+    // The button opens the old version in the Extensions view.
+    const { createFakeVscode } = require('./helpers/fake-vscode');
+    const { warnAboutLegacyExtensions } = require('../src/legacy-extensions');
+    const fake = createFakeVscode({ installedExtensions: ['local-private.ssh-organizer'] });
+    const opened = [];
+    fake.commands.set('workbench.extensions.action.showExtensionsWithIds', (ids) => opened.push(ids));
+    fake.dialogs.warnings.push('Show Old Version');
+    await warnAboutLegacyExtensions(fake.vscode);
+    assert.deepEqual(opened, [['local-private.ssh-organizer']]);
+});
+
+test('hosts with a window open elsewhere get a dot, and connecting switches to that window', async () => {
+    const shared = { globalStorage: new Map(), secretStorage: new Map() };
+    const remote = activateExtension({ ...shared, workspaceFolders: [{ uri: { scheme: 'vscode-remote', authority: 'ssh-remote+web-1', path: '/srv/site' } }] });
+    const local = activateExtension({ ...shared });
+    try {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        const sidebar = local.showSidebar();
+        const { app } = local.views.sshOrganizer;
+        const row = sidebar.messages.filter((m) => m.type === 'data').at(-1).rows.find((candidate) => candidate.alias === 'web-1');
+        assert.equal(row.openWindow, true);
+
+        const opened = [];
+        local.commands.set('vscode.openFolder', (uri, options) => opened.push([uri.toString(), options]));
+        local.commands.set('vscode.newWindow', () => opened.push(['new window']));
+        await local.run('openCurrent', { type: 'host', host: 'web-1' });
+        assert.deepEqual(opened, [['vscode-remote://ssh-remote+web-1/srv/site', { forceNewWindow: true }]]);
+
+        // A closed window disappears; stale entries (crashed windows) are ignored.
+        remote.dispose();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        assert.equal(app.openWindows.openWindows().has('web-1'), false);
+        await app.store.writeWindowPresence('crashed', { alias: 'db-1', folder: '/', at: Date.now() - 10 * 60 * 1000 }, 10 * 60 * 1000 + 1000, Date.now());
+        assert.equal(app.openWindows.openWindows().has('db-1'), false);
+    } finally {
+        local.dispose();
+    }
+});
+
+test('dragging several selected hosts moves them together or groups them with the target', async () => {
+    await withTempDir(async (directory) => {
+        const config = path.join(directory, 'config');
+        fs.writeFileSync(config, ['a', 'b', 'c', 'd'].map((alias) => `Host ${alias}\n    HostName ${alias}.example\n`).join(''));
+        const client = openWindow(config);
+        const row = (alias) => JSON.stringify(['host', alias, '']);
+        try {
+            await client.app.updateOrganizer((organizer) => organizer.groups.push({ id: 'g', name: 'Group' }));
+            await client.sidebar.receive({ type: 'move', host: row('a'), hosts: [row('a'), row('b')], target: null, destinationGroup: 'g' });
+            await client.waitFor(() => client.organizer().hosts.b?.group === 'g', 'moved');
+            assert.equal(client.organizer().hosts.a.group, 'g');
+
+            // Folder-plus on host d: one new group with a, b and d.
+            await client.sidebar.receive({ type: 'move', host: row('a'), hosts: [row('a'), row('b')], target: row('d'), independent: false });
+            await client.waitFor(() => client.organizer().hosts.d?.group, 'grouped');
+            const { hosts } = client.organizer();
+            assert.equal(hosts.a.group, hosts.d.group);
+            assert.equal(hosts.b.group, hosts.d.group);
+            assert.notEqual(hosts.d.group, 'g');
+        } finally {
+            client.dispose();
+        }
+    });
+});
+
+test('saved commands: edited in a form, synchronized, run in a terminal from the menu or palette', async () => {
+    await withTempDir(async (directory) => {
+        const config = path.join(directory, 'config');
+        fs.writeFileSync(config, 'Host web\n    HostName web.example.com\nHost db\n    HostName db.example.com\n');
+        const client = openWindow(config);
+        const webRow = JSON.stringify(['host', 'web', '']);
+        try {
+            await client.submitForm('commands', webRow, [
+                { name: ' Restart PHP ', command: 'sudo systemctl restart php8.2-fpm' },
+                { name: '', command: '' },
+                { name: 'Errors', command: 'tail -f /var/log/nginx/error.log' },
+            ]);
+            assert.deepEqual(client.organizer().hosts.web.commands, [
+                { name: 'Restart PHP', command: 'sudo systemctl restart php8.2-fpm' },
+                { name: 'Errors', command: 'tail -f /var/log/nginx/error.log' },
+            ]);
+            assert.equal(client.app.localSnapshot().hosts.web.commands.length, 2);
+            await assert.rejects(client.submitForm('commands', webRow, [{ name: 'No command', command: '' }]), /name and a command/);
+            await assert.rejects(client.submitForm('commands', webRow, [{ name: 'x', command: 'a\nb' }]), /single lines/);
+
+            // From the sidebar menu: run by index.
+            await client.submitForm('runCommand', webRow, 1);
+            assert.equal(client.terminals[0].options.name, 'web: Errors');
+            assert.deepEqual(client.terminals[0].options.shellArgs.slice(-3), ['-t', 'web', `eval 'tail -f /var/log/nginx/error.log'; exec "$SHELL" -l`]);
+            await assert.rejects(client.submitForm('runCommand', webRow, 7), /no longer exists/);
+
+            // From the Command Palette: all commands of all hosts.
+            client.dialogs.quickPicks.push((items) => {
+                assert.deepEqual(items.map((item) => item.label), ['$(play) Restart PHP', '$(play) Errors']);
+                return items[0];
+            });
+            await client.run('runCommand');
+            assert.equal(client.terminals[1].options.name, 'web: Restart PHP');
+
+            // An empty list removes the commands.
+            await client.submitForm('commands', webRow, []);
+            assert.equal(client.organizer().hosts.web.commands, undefined);
+        } finally {
+            client.dispose();
+        }
+    });
+});
+
+test('port forwards: saved by form and started in a terminal, with a browser shortcut', async () => {
+    await withTempDir(async (directory) => {
+        const config = path.join(directory, 'config');
+        fs.writeFileSync(config, 'Host db\n    HostName db.example.com\n');
+        const client = openWindow(config);
+        const dbRow = JSON.stringify(['host', 'db', '']);
+        try {
+            await client.submitForm('forwards', dbRow, [
+                { name: 'Database', localPort: '15432', remoteHost: '', remotePort: '5432' },
+                { name: '', localPort: '', remoteHost: 'localhost', remotePort: '' },
+                { name: 'Admin', localPort: '8443', remoteHost: '10.0.0.5', remotePort: '443' },
+            ]);
+            assert.deepEqual(client.organizer().hosts.db.forwards, [
+                { name: 'Database', localPort: 15432, remoteHost: 'localhost', remotePort: 5432 },
+                { name: 'Admin', localPort: 8443, remoteHost: '10.0.0.5', remotePort: 443 },
+            ]);
+            assert.equal(client.app.localSnapshot().hosts.db.forwards.length, 2);
+            await assert.rejects(client.submitForm('forwards', dbRow, [{ name: 'Bad', localPort: '99999', remoteHost: 'x', remotePort: '1' }]), /65535/);
+            await assert.rejects(client.submitForm('forwards', dbRow, [{ name: '', localPort: '1', remoteHost: 'x', remotePort: '1' }]), /name/);
+
+            await client.submitForm('startForward', dbRow, 1);
+            await client.waitFor(() => client.terminals.length === 1, 'terminal');
+            assert.equal(client.terminals[0].options.name, 'Forward: Admin (localhost:8443)');
+            assert.deepEqual(client.terminals[0].options.shellArgs.slice(-5), ['-o', 'ExitOnForwardFailure=yes', '-L', '127.0.0.1:8443:10.0.0.5:443', 'db']);
+            await client.waitFor(() => client.shown.information.some((message) => /Forwarding localhost:8443 → 10\.0\.0\.5:443 through db/.test(message)), 'notice');
+
+            client.dialogs.quickPicks.push((items) => {
+                assert.deepEqual(items.map((item) => item.detail), ['localhost:15432 → localhost:5432', 'localhost:8443 → 10.0.0.5:443']);
+                return items[0];
+            });
+            await client.run('startForward');
+            assert.equal(client.terminals.length, 2);
+        } finally {
+            client.dispose();
+        }
+    });
+});
+
+test('a group (with subgroups) is copied as SSH config without personal key paths', async () => {
+    await withTempDir(async (directory) => {
+        const config = path.join(directory, 'config');
+        fs.writeFileSync(config, [
+            'Host web', '    HostName web.example.com', '    User deploy', '    IdentityFile ~/.ssh/personal', '    ProxyJump bastion',
+            'Host db', '    HostName db.example.com', '    Port 2222',
+            'Host other', '    HostName other.example.com', '',
+        ].join('\n'));
+        const client = openWindow(config);
+        try {
+            await client.app.updateOrganizer((organizer) => {
+                organizer.groups.push({ id: 'acme', name: 'Acme' }, { id: 'prod', name: 'Production', parent: 'acme' });
+                organizer.hosts.web = { group: 'prod' };
+                organizer.hosts.db = { group: 'acme' };
+            });
+            await client.sidebar.receive({ type: 'action', action: 'copyAsSshConfig', id: JSON.stringify(['group', 'acme', '']) });
+            await client.waitFor(() => client.clipboard.text, 'copied');
+            assert.equal(client.clipboard.text, [
+                '# Exported from SSH Organizer. Add IdentityFile lines for your own keys.',
+                '',
+                '# Acme',
+                'Host db', '    HostName db.example.com', '    Port 2222',
+                '',
+                '# Acme / Production',
+                'Host web', '    HostName web.example.com', '    User deploy', '    ProxyJump bastion',
+                '',
+            ].join('\n'));
+            assert.ok(!client.clipboard.text.includes('personal'));
+            assert.match(client.shown.statusBar, /Copied 2 hosts as SSH config/);
+        } finally {
+            client.dispose();
+        }
+    });
+});
+
+test('reachability check: off by default; when on, marks hosts whose SSH port does not answer', async () => {
+    const net = require('net');
+    const server = net.createServer((socket) => socket.destroy());
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const openPort = server.address().port;
+    const closed = net.createServer();
+    await new Promise((resolve) => closed.listen(0, '127.0.0.1', resolve));
+    const closedPort = closed.address().port;
+    await new Promise((resolve) => closed.close(resolve));
+    try {
+        await withTempDir(async (directory) => {
+            const config = path.join(directory, 'config');
+            fs.writeFileSync(config, [
+                `Host up\n    HostName 127.0.0.1\n    Port ${openPort}`,
+                `Host down\n    HostName 127.0.0.1\n    Port ${closedPort}`,
+                `Host behind\n    HostName 127.0.0.1\n    Port ${closedPort}\n    ProxyJump up`, '',
+            ].join('\n'));
+            const client = openWindow(config);
+            const rows = () => client.sidebar.messages.filter((m) => m.type === 'data').at(-1).rows;
+            const statusOf = (alias) => rows().find((row) => row.alias === alias).reachable;
+            try {
+                await client.app.reachability.checkNow();
+                assert.equal(statusOf('up'), undefined, 'nothing is checked while the setting is off');
+
+                await client.settingsRequest({ type: 'savePreferences', value: { ...client.app.store.readPreferences(), checkReachability: true } });
+                await client.app.reachability.checkNow();
+                client.app.notifyChanged();
+                assert.equal(statusOf('up'), 'up');
+                assert.equal(statusOf('down'), 'down');
+                assert.equal(statusOf('behind'), undefined, 'hosts behind a jump host are skipped');
+
+                await client.settingsRequest({ type: 'savePreferences', value: { ...client.app.store.readPreferences(), checkReachability: false } });
+                assert.equal(statusOf('down'), undefined);
+            } finally {
+                client.dispose();
+            }
+        });
+    } finally {
+        server.close();
+    }
+});
+
+test('Check SSH Configuration shows problems in the Problems panel and keeps them current', async () => {
+    await withTempDir(async (directory) => {
+        const config = path.join(directory, 'config');
+        fs.writeFileSync(config, 'Host web\n    HostName web.example.com\nHost web\n    User deploy\n', { mode: 0o600 });
+        const client = openWindow(config);
+        try {
+            client.dialogs.warnings.push(undefined);
+            await client.run('checkConfig');
+            const [collection] = client.diagnosticCollections;
+            const problems = collection.entries.get(config);
+            assert.equal(problems.length, 1);
+            assert.equal(problems[0].range.startLine, 2);
+            assert.match(problems[0].message, /Host web is also defined on line 1/);
+            assert.equal(problems[0].source, 'SSH Organizer');
+            assert.match(client.shown.warnings.at(-1), /1 problem found/);
+
+            // Fixing the file clears the problem on the next reload.
+            fs.writeFileSync(config, 'Host web\n    HostName web.example.com\n    User deploy\n');
+            client.app.reloadSshConfig();
+            assert.deepEqual(collection.entries.get(config), []);
+        } finally {
+            client.dispose();
+        }
+    });
+});
+
+test('tags in settings: defined with colors, toggled from the menu, synchronized', async () => {
+    await withTempDir(async (directory) => {
+        const config = path.join(directory, 'config');
+        fs.writeFileSync(config, 'Host web\n    HostName web.example.com\nHost db\n    HostName db.example.com\n');
+        const client = openWindow(config);
+        const row = (alias) => JSON.stringify(['host', alias, '']);
+        try {
+            await client.settingsRequest({ type: 'saveTags', value: [{ name: 'PHP8', color: '#60A5FA' }, { name: 'acme', color: '#f87171' }] });
+            assert.deepEqual(client.organizer().tags, [{ name: 'php8', color: '#60a5fa' }, { name: 'acme', color: '#f87171' }]);
+            assert.deepEqual(client.app.localSnapshot().tags, client.organizer().tags, 'tag definitions are synchronized');
+
+            await client.submitForm('tags', row('web'), 'php8');
+            assert.deepEqual(client.organizer().hosts.web.tags, ['php8']);
+            await client.submitForm('tags', row('web'), 'php8');
+            assert.equal(client.organizer().hosts.web.tags, undefined, 'choosing it again removes it');
+
+            // Several selected hosts.
+            await client.sidebar.receive({ type: 'bulk', action: 'tags', ids: [row('web'), row('db')], value: 'acme' });
+            await client.waitFor(() => client.organizer().hosts.db?.tags, 'bulk tag');
+            assert.deepEqual(client.organizer().hosts.web.tags, ['acme']);
+            const state = client.app.webviewState();
+            assert.deepEqual(state.tagUsage, { acme: 2 });
+            assert.equal(state.tags.length, 2);
+
+            // VS Code's menu: a checklist of tags.
+            client.dialogs.quickPicks.push((items, options) => {
+                assert.equal(options.canPickMany, true);
+                assert.deepEqual(items.map((item) => [item.label, item.picked]), [['php8', false], ['acme', true]]);
+                return [items[0]];
+            });
+            await client.run('tags', { type: 'host', host: 'web' });
+            assert.deepEqual(client.organizer().hosts.web.tags, ['php8']);
+
+            // Renaming in the settings renames on the hosts.
+            await client.settingsRequest({ type: 'saveTags', value: [{ name: 'php', color: '#60a5fa', previous: 'php8' }, { name: 'acme', color: '#f87171', previous: 'acme' }] });
+            assert.deepEqual(client.organizer().hosts.web.tags, ['php']);
+            await assert.rejects(client.settingsRequest({ type: 'saveTags', value: [{ name: 'a b', color: '#000000' }] }), /Tag names/);
+        } finally {
+            client.dispose();
+        }
+    });
+});
+
+test('sorting: the toolbar choice is saved; custom order is set by dropping before or after a host', async () => {
+    await withTempDir(async (directory) => {
+        const config = path.join(directory, 'config');
+        fs.writeFileSync(config, ['charlie', 'alpha', 'bravo'].map((alias) => `Host ${alias}\n    HostName ${alias}.example\n`).join(''));
+        const client = openWindow(config);
+        const row = (alias) => JSON.stringify(['host', alias, '']);
+        const order = () => client.sidebar.messages.filter((m) => m.type === 'data').at(-1).rows.map((entry) => entry.alias);
+        try {
+            assert.deepEqual(order(), ['alpha', 'bravo', 'charlie']);
+            await client.sidebar.receive({ type: 'setSort', value: 'oldest' });
+            // Hosts without a creation date follow the SSH config order.
+            await client.waitFor(() => order().join() === 'charlie,alpha,bravo', 'oldest first');
+            await client.sidebar.receive({ type: 'setSort', value: 'chaos' });
+            assert.equal(client.app.store.readPreferences().sortHosts, 'oldest');
+
+            await client.sidebar.receive({ type: 'setSort', value: 'custom' });
+            await client.waitFor(() => client.app.store.readPreferences().sortHosts === 'custom', 'custom');
+            await client.sidebar.receive({ type: 'move', host: row('charlie'), target: null, destinationGroup: null, relativeTo: row('alpha'), place: 'after' });
+            await client.waitFor(() => order().join() === 'alpha,charlie,bravo', 'placed after alpha');
+            await client.sidebar.receive({ type: 'move', host: row('bravo'), target: null, destinationGroup: null, relativeTo: row('alpha'), place: 'before' });
+            await client.waitFor(() => order().join() === 'bravo,alpha,charlie', 'placed before alpha');
+            assert.equal(client.app.localSnapshot().hosts.alpha.order, 1, 'the custom order is synchronized');
+        } finally {
+            client.dispose();
+        }
+    });
+});
+
+test('hidden menu items are a validated preference', async () => {
+    const client = activateExtension();
+    try {
+        client.showSidebar();
+        const { store } = client.views.sshOrganizer.app;
+        assert.deepEqual(store.readPreferences().hiddenMenuItems, []);
+        await store.writePreferences({ ...store.readPreferences(), hiddenMenuItems: ['host.duplicateHost', 'host.duplicateHost', 'group.warning'] });
+        assert.deepEqual(store.readPreferences().hiddenMenuItems, ['host.duplicateHost', 'group.warning']);
+        await assert.rejects(store.writePreferences({ ...store.readPreferences(), hiddenMenuItems: ['evil<script>'] }), /Invalid preferences/);
+        await assert.rejects(store.writePreferences({ ...store.readPreferences(), hiddenMenuItems: 'host.open' }), /Invalid preferences/);
     } finally {
         client.dispose();
     }

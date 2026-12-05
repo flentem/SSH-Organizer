@@ -184,3 +184,32 @@ test('alias validation and Remote - SSH authority decoding', () => {
     assert.equal(hostAliasFromRemoteUri({ scheme: 'vscode-remote', authority: 'wsl+Ubuntu', path: '/' }), null);
     assert.equal(hostAliasFromRemoteUri(undefined), null);
 });
+
+test('key file and jump host: strict validation, reading and careful writing', () => {
+    const { isValidIdentityFile, isValidProxyJump, normalizeHostOptions } = require('../src/ssh/hosts');
+    const { readHostOptions } = require('../src/ssh/config-reader');
+    const { changeHostBlock, addHostBlocks } = require('../src/ssh/config-writer');
+
+    for (const good of ['~/.ssh/id_ed25519', '/home/deploy/.ssh/key', '~/.ssh/my key', 'C:\\Users\\me\\.ssh\\id_rsa']) assert.equal(isValidIdentityFile(good), true, good);
+    for (const bad of ['id_rsa', '-oProxyCommand=x', '~/.ssh/a"b', '/a\nProxyCommand x', '', ' ~/.ssh/x']) assert.equal(isValidIdentityFile(bad), false, JSON.stringify(bad));
+    for (const good of ['bastion', 'deploy@jump.example.com:2222', 'a,b@c:22', 'none', 'user@[2001:db8::1]:22']) assert.equal(isValidProxyJump(good), true, good);
+    for (const bad of ['-J x', 'a b', 'host;rm', 'a,,b', '%h', 'x\ny']) assert.equal(isValidProxyJump(bad), false, JSON.stringify(bad));
+    assert.deepEqual(normalizeHostOptions({ identityFile: ' ', proxyJump: '' }), {});
+    assert.throws(() => normalizeHostOptions({ identityFile: 'relative' }), /full path/);
+
+    withTempDir((directory) => {
+        const config = path.join(directory, 'config');
+        fs.writeFileSync(config, 'Host multi\n    HostName m.example\n    IdentityFile ~/.ssh/one\n    IdentityFile ~/.ssh/two\n    ForwardAgent yes\n');
+        addHostBlocks(config, { fresh: { hostname: 'f.example', user: 'deploy' } }, ['multi'], { fresh: { identityFile: '~/.ssh/my key', proxyJump: 'multi' } });
+        assert.ok(fs.readFileSync(config, 'utf8').startsWith('Host fresh\n    HostName f.example\n    User deploy\n    IdentityFile "~/.ssh/my key"\n    ProxyJump multi\n'));
+        assert.deepEqual(readHostOptions(config).fresh, { identityFileCount: 1, identityFile: '~/.ssh/my key', proxyJump: 'multi' });
+        assert.deepEqual(readHostOptions(config).multi, { identityFileCount: 2, identityFile: '~/.ssh/one' });
+
+        // Without options, IdentityFile lines are untouched; with them, they are replaced.
+        changeHostBlock(config, 'multi', { hostname: 'm2.example' });
+        assert.match(fs.readFileSync(config, 'utf8'), /HostName m2\.example\n    IdentityFile ~\/\.ssh\/one\n    IdentityFile ~\/\.ssh\/two\n    ForwardAgent yes/);
+        changeHostBlock(config, 'multi', { hostname: 'm2.example' }, { identityFile: '~/.ssh/new', proxyJump: null });
+        assert.match(fs.readFileSync(config, 'utf8'), /Host multi\n    HostName m2\.example\n    IdentityFile ~\/\.ssh\/new\n    ForwardAgent yes\n/);
+        assert.throws(() => changeHostBlock(config, 'multi', { hostname: 'm2.example' }, { proxyJump: 'a b' }), /Invalid jump host/);
+    });
+});

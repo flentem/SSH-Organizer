@@ -14,6 +14,9 @@
         newHost: 'Add SSH host',
         editHost: 'Edit SSH connection',
         duplicateHost: 'Duplicate connection',
+        notes: 'Notes and link',
+        commands: 'Saved commands',
+        forwards: 'Port forwards',
     };
 
     /** Label of the single text field used by the simple forms. */
@@ -29,13 +32,35 @@
      * @param {{ settings: object }} dependencies.state
      * @param {() => void} dependencies.closeMenus
      * @param {(action: string, node: object | undefined, value: unknown) => void} dependencies.postForm
+     * @param {() => void} dependencies.requestIdentityFile ask the extension for a file picker
      */
-    sidebar.createForms = function createForms({ state, closeMenus, postForm }) {
+    sidebar.createForms = function createForms({ state, closeMenus, postForm, requestIdentityFile }) {
         let container = null;
+        /** The key file field of the open form, filled in by the file picker. */
+        let identityFileInput = null;
 
         function dismiss() {
             container?.remove();
             container = null;
+            identityFileInput = null;
+        }
+
+        /** Put the path chosen in the extension's file picker into the open form. */
+        function setIdentityFile(path) {
+            if (identityFileInput && typeof path === 'string') identityFileInput.value = path;
+        }
+
+        /** Every SSH alias in the list, for the jump host suggestions. */
+        function knownAliases() {
+            const aliases = new Set();
+            const visit = (rows) => {
+                for (const row of rows) {
+                    if (row.alias) aliases.add(row.alias);
+                    visit(row.children || []);
+                }
+            };
+            visit(state.rows || []);
+            return [...aliases].sort();
         }
 
         function isOpen() {
@@ -61,14 +86,90 @@
          * @returns {() => unknown} reads the value to submit
          */
         function buildFields(form, action, node) {
-            function addField(label, value, type = 'text') {
+            function addField(label, value, type = 'text', parent = form) {
                 const wrapper = createElement('label', '', label);
                 const input = createElement('input');
                 input.type = type;
                 input.value = value ?? '';
                 wrapper.append(input);
-                form.append(wrapper);
+                parent.append(wrapper);
                 return input;
+            }
+
+            /**
+             * An editable list of small records, e.g. saved commands: one card per entry with a
+             * remove button, and an add button below.
+             * @param {{ key: string, label: string, placeholder?: string, type?: string }[]} fields
+             * @returns {() => object[]} reads the entries
+             */
+            function addListEditor(entries, fields, addLabel, maximum) {
+                const container = createElement('div', 'list-editor');
+                const addButton = createElement('button', 'list-add', addLabel);
+                addButton.type = 'button';
+                const cards = [];
+
+                function addCard(entry = {}) {
+                    const card = createElement('div', 'list-card');
+                    const inputs = {};
+                    for (const field of fields) {
+                        inputs[field.key] = addField(field.label, entry[field.key], field.type || 'text', card);
+                        if (field.placeholder) inputs[field.key].placeholder = field.placeholder;
+                    }
+                    const remove = createElement('button', 'list-remove');
+                    remove.type = 'button';
+                    remove.title = 'Remove';
+                    remove.setAttribute('aria-label', 'Remove');
+                    remove.append(sidebar.icon('trash'));
+                    remove.onclick = () => {
+                        card.remove();
+                        cards.splice(cards.indexOf(record), 1);
+                        addButton.disabled = false;
+                    };
+                    card.append(remove);
+                    const record = { inputs };
+                    cards.push(record);
+                    container.append(card);
+                    addButton.disabled = cards.length >= maximum;
+                    return inputs;
+                }
+
+                for (const entry of entries) addCard(entry);
+                addButton.onclick = () => Object.values(addCard())[0].focus();
+                form.append(container, addButton);
+                return () => cards.map(({ inputs }) => Object.fromEntries(Object.entries(inputs).map(([key, input]) => [key, input.value])));
+            }
+
+            /** Collapsible key file and jump host fields; written to the local SSH config only. */
+            function addSshOptionFields(options = {}) {
+                const details = createElement('details', 'advanced');
+                details.append(createElement('summary', '', 'Key file and jump host'));
+                details.open = Boolean(options.identityFile || options.proxyJump);
+                form.append(details);
+
+                const identityFile = addField('SSH key file (optional)', options.identityFile, 'text', details);
+                identityFile.placeholder = '~/.ssh/id_ed25519';
+                const browse = createElement('button', 'browse', 'Browse…');
+                browse.type = 'button';
+                browse.onclick = () => requestIdentityFile();
+                identityFile.parentElement.append(browse);
+                identityFileInput = identityFile;
+                if (options.multipleIdentityFiles) {
+                    details.append(createElement('p', 'hint', 'This host has several key files. They stay as they are unless you change this field.'));
+                }
+
+                const proxyJump = addField('Jump host (optional)', options.proxyJump, 'text', details);
+                proxyJump.placeholder = 'bastion or deploy@jump.example.com';
+                const suggestions = createElement('datalist');
+                suggestions.id = 'known-hosts';
+                for (const alias of knownAliases()) {
+                    const option = createElement('option');
+                    option.value = alias;
+                    suggestions.append(option);
+                }
+                proxyJump.setAttribute('list', suggestions.id);
+                details.append(suggestions,
+                    createElement('p', 'hint', 'Stored in the SSH configuration of this computer only; not synchronized.'));
+                return () => ({ identityFile: identityFile.value, proxyJump: proxyJump.value });
             }
 
             function addPortField(value) {
@@ -96,6 +197,7 @@
                 form.append(groupLabel);
                 const folder = addField('Remote folder (optional)', '');
                 folder.placeholder = '/var/www/example.com';
+                const readOptions = addSshOptionFields();
                 return () => ({
                     alias: alias.value,
                     hostname: hostname.value,
@@ -103,6 +205,7 @@
                     port: Number(port.value),
                     group: group.value || null,
                     folder: folder.value,
+                    ...readOptions(),
                 });
             }
 
@@ -116,10 +219,43 @@
                 hostname.required = true;
                 const user = addField('SSH username (optional)', target.user || '');
                 const port = addPortField(target.port || 22);
+                const readOptions = addSshOptionFields(node.sshOptions);
                 form.append(createElement('p', 'hint', isEdit
-                    ? 'Other SSH directives and authentication settings are preserved.'
-                    : 'Copies basic connection details and organizer metadata. Configure SSH authentication separately.'));
-                return () => ({ alias: alias.value, hostname: hostname.value, user: user.value, port: Number(port.value) });
+                    ? 'Other SSH directives are preserved.'
+                    : 'Copies the connection details, key file, jump host and organizer metadata.'));
+                return () => ({ alias: alias.value, hostname: hostname.value, user: user.value, port: Number(port.value), ...readOptions() });
+            }
+
+            if (action === 'notes') {
+                form.append(createElement('p', 'hint', 'For example the customer contact, what runs on this server, or its admin panel. Synchronized with your other computers, encrypted.'));
+                const noteLabel = createElement('label', '', 'Note');
+                const note = createElement('textarea');
+                note.rows = 6;
+                note.maxLength = 2000;
+                note.value = node.note || '';
+                noteLabel.append(note);
+                form.append(noteLabel);
+                const link = addField('Link (optional)', node.link || '', 'url');
+                link.placeholder = 'https://admin.example.com';
+                return () => ({ note: note.value, link: link.value });
+            }
+
+            if (action === 'commands') {
+                form.append(createElement('p', 'hint', 'One-click commands for this host, run in a terminal over SSH. You stay in the remote shell afterwards. Synchronized with your other computers, encrypted.'));
+                return addListEditor(node.commands?.length ? node.commands : [{}], [
+                    { key: 'name', label: 'Name', placeholder: 'Tail nginx errors' },
+                    { key: 'command', label: 'Command', placeholder: 'sudo tail -f /var/log/nginx/error.log' },
+                ], 'Add command', 30);
+            }
+
+            if (action === 'forwards') {
+                form.append(createElement('p', 'hint', 'Reach a port on (or behind) this server from your computer, for example a database or an admin panel. The local port listens on this computer only. Synchronized, encrypted.'));
+                return addListEditor(node.forwards?.length ? node.forwards : [{ remoteHost: 'localhost' }], [
+                    { key: 'name', label: 'Name', placeholder: 'Database' },
+                    { key: 'localPort', label: 'Local port', placeholder: '5432', type: 'number' },
+                    { key: 'remoteHost', label: 'Remote host (seen from the server)', placeholder: 'localhost' },
+                    { key: 'remotePort', label: 'Remote port', placeholder: '5432', type: 'number' },
+                ], 'Add port forward', 20);
             }
 
             if (action === 'move') {
@@ -178,7 +314,7 @@
                 error.textContent = action === 'newHost' ? 'Adding host…' : 'Saving…';
                 postForm(action, node, readValue());
             };
-            form.querySelector('input, select')?.focus();
+            form.querySelector('input, select, textarea')?.focus();
         }
 
         /**
@@ -198,6 +334,6 @@
             return true;
         }
 
-        return { open, dismiss, isOpen, showResult };
+        return { open, dismiss, isOpen, showResult, setIdentityFile };
     };
 })(window.SshOrganizerSidebar = window.SshOrganizerSidebar || {});

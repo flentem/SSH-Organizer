@@ -404,3 +404,69 @@ small {
         transition: none;
     }
 }
+
+/* ---- Tags page ---- */
+
+.tag-list {
+    display: grid;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.tag-row {
+    display: grid;
+    grid-template-columns: 38px minmax(0, 1fr) auto auto;
+    gap: 10px;
+    align-items: center;
+}
+
+.tag-row input[type=color] {
+    width: 38px;
+    height: 30px;
+    padding: 2px;
+    border: 1px solid var(--vscode-input-border, #8884);
+    background: var(--vscode-input-background);
+    cursor: pointer;
+}
+
+.tag-count {
+    min-width: 56px;
+    margin: 0;
+    text-align: right;
+    line-height: 30px;
+}
+
+button.icon-only {
+    padding: 6px;
+}
+
+/* ---- Context menu page ---- */
+
+.menu-items {
+    display: grid;
+    gap: 10px;
+}
+
+.menu-item-group {
+    display: grid;
+    gap: 2px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--vscode-panel-border, #8883);
+}
+
+.menu-item-group:last-child {
+    border-bottom: 0;
+}
+
+/* Text links, e.g. the publisher on the About page. */
+a.link {
+    color: var(--vscode-textLink-foreground, #3794ff);
+    text-decoration: none;
+    cursor: pointer;
+}
+
+a.link:hover,
+a.link:focus-visible {
+    color: var(--vscode-textLink-activeForeground, #4daafc);
+    text-decoration: underline;
+}

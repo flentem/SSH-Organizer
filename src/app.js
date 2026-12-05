@@ -3,6 +3,8 @@
 const { OrganizerStore } = require('./organization/store');
 const { buildHostCatalog } = require('./organization/catalog');
 const { groupPath } = require('./organization/grouping');
+const { tagUsage } = require('./organization/tags');
+const { MENU_LAYOUT } = require('./webviews/sidebar/row-actions');
 const { validateSnapshot, hashSnapshot } = require('./organization/snapshot');
 const { SshConfigService } = require('./ssh/ssh-config-service');
 const { computeSyncIndicator } = require('./sync/status');
@@ -24,6 +26,10 @@ class OrganizerApp {
         this.searchText = '';
         /** @type {import('./sync/controller').SyncController} assigned during activation */
         this.sync = undefined;
+        /** @type {ReturnType<import('./open-windows').createOpenWindowTracker> | undefined} assigned during activation */
+        this.openWindows = undefined;
+        /** @type {ReturnType<import('./reachability').createReachabilityChecker> | undefined} assigned during activation */
+        this.reachability = undefined;
         /** @type {ReturnType<import('./sync/engine').createSyncEngine>} assigned during activation */
         this.syncEngine = undefined;
         this.changeListeners = new Set();
@@ -51,6 +57,7 @@ class OrganizerApp {
             organizedHosts: this.store.readOrganizer().hosts,
             remoteTargets: this.store.readRemoteTargets(),
             localTargets: this.sshConfig.targets,
+            localOptions: this.sshConfig.options,
         });
     }
 
@@ -76,6 +83,12 @@ class OrganizerApp {
         return result;
     }
 
+    /** Remember a host as recently connected (this computer only) and redraw. */
+    async recordRecentHost(alias) {
+        await this.store.recordRecentHost(alias);
+        this.notifyChanged();
+    }
+
     /** The validated snapshot that would be synchronized or exported right now. */
     localSnapshot() {
         const organizer = this.store.readOrganizer();
@@ -83,6 +96,7 @@ class OrganizerApp {
             groups: organizer.groups,
             hosts: organizer.hosts,
             targets: { ...this.store.readRemoteTargets(), ...this.sshConfig.readTargets() },
+            ...(organizer.tags.length ? { tags: organizer.tags } : {}),
         });
     }
 
@@ -94,6 +108,7 @@ class OrganizerApp {
                 groups: organizer.groups,
                 hosts: organizer.hosts,
                 targets: { ...this.store.readRemoteTargets(), ...this.sshConfig.targets },
+                ...(organizer.tags.length ? { tags: organizer.tags } : {}),
             });
             return hashSnapshot(snapshot) !== this.syncEngine.baselineHash();
         } catch {
@@ -150,6 +165,11 @@ class OrganizerApp {
                 folders: Object.values(organizer.hosts).reduce((total, host) => total + (host.folders || []).length, 0),
             },
             drag: this.store.readDragSettings(),
+            /** Tags defined in the settings, and how many hosts use each tag. */
+            tags: organizer.tags,
+            tagUsage: tagUsage(organizer),
+            /** The context menus, for the SSH Organizer menu and the menu customizer. */
+            menuLayout: MENU_LAYOUT,
         };
     }
 

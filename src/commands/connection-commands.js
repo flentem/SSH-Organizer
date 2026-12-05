@@ -1,9 +1,17 @@
 'use strict';
-// Opening connections through Microsoft Remote - SSH, plus view-related commands.
+// Opening connections through Microsoft Remote - SSH or a terminal, plus view-related commands.
+const os = require('os');
 const grouping = require('../organization/grouping');
 const { isValidHostAlias, hostAliasFromRemoteUri, REMOTE_AUTHORITY_PREFIX } = require('../ssh/hosts');
 const { registerCommand, executeCommand, pickHost } = require('./command-helpers');
-const { homepage } = require('../../package.json');
+const { buildSshTerminalCommand, resolveSshExecutable } = require('../ssh/terminal');
+const { homepage, publisher, name: packageName } = require('../../package.json');
+
+/** Website of the publisher, linked from the About page. */
+const PUBLISHER_WEBSITE = 'https://flentem.com/';
+
+/** The walkthrough contributed in package.json, as `<extension id>#<walkthrough id>`. */
+const WALKTHROUGH_ID = publisher + '.' + packageName + '#gettingStarted';
 
 const REMOTE_SSH_EXTENSION_ID = 'ms-vscode-remote.remote-ssh';
 
@@ -19,12 +27,51 @@ async function connect(vscode, app, node, newWindow) {
         throw new Error('Import Missing SSH Hosts first, then configure your local SSH authentication.');
     }
     const authority = REMOTE_AUTHORITY_PREFIX + alias;
+    // Recorded first: connecting in the current window reloads it.
+    await app.recordRecentHost(alias);
+    // Another window is already connected to this host: VS Code focuses the window that has
+    // its folder open instead of opening the folder a second time.
+    const open = app.openWindows?.openWindows().get(alias);
+    if (!node?.folder && open && !open.current) {
+        const folderUri = vscode.Uri.from({ scheme: 'vscode-remote', authority, path: open.folder });
+        await vscode.commands.executeCommand('vscode.openFolder', folderUri, { forceNewWindow: true });
+        return;
+    }
     if (node?.folder) {
         const folderUri = vscode.Uri.from({ scheme: 'vscode-remote', authority, path: node.folder });
         await vscode.commands.executeCommand('vscode.openFolder', folderUri, { forceNewWindow: newWindow });
     } else {
         await vscode.commands.executeCommand('vscode.newWindow', { remoteAuthority: authority, reuseWindow: !newWindow });
     }
+}
+
+/**
+ * Open an interactive `ssh` session to a host (or one of its folders) in VS Code's terminal.
+ * The terminal runs on this computer, where the SSH configuration and keys are.
+ */
+async function openTerminal(vscode, app, node) {
+    const alias = await pickHost(vscode, app, node);
+    if (!alias || !isValidHostAlias(alias)) return;
+    if (!app.sshConfig.hasAlias(alias) && app.store.readRemoteTargets()[alias]) {
+        throw new Error('Import Missing SSH Hosts first, then configure your local SSH authentication.');
+    }
+    const { shellPath, shellArgs } = buildSshTerminalCommand({
+        alias,
+        folder: node?.type === 'folder' ? node.folder : undefined,
+        sshPath: resolveSshExecutable(vscode),
+        configFile: app.sshConfig.configFile(),
+    });
+    const label = app.store.readOrganizer().hosts[alias]?.label || alias;
+    const terminal = vscode.window.createTerminal({
+        name: 'SSH: ' + label,
+        shellPath,
+        shellArgs,
+        // A local working directory keeps the terminal on this computer, also in remote windows.
+        cwd: vscode.Uri.file(os.homedir()),
+        iconPath: new vscode.ThemeIcon('terminal'),
+    });
+    terminal.show();
+    await app.recordRecentHost(alias);
 }
 
 /**
@@ -55,6 +102,8 @@ function registerConnectionCommands(vscode, context, app, sidebar) {
     register('open', (node) => connect(vscode, app, node, true));
     register('openCurrent', (node) => connect(vscode, app, node, false));
 
+    register('openTerminal', (node) => openTerminal(vscode, app, node));
+
     register('rememberCurrent', async () => {
         const uri = vscode.workspace.workspaceFolders?.[0]?.uri;
         if (uri?.scheme !== 'vscode-remote' || !uri.authority.startsWith(REMOTE_AUTHORITY_PREFIX)) {
@@ -63,12 +112,22 @@ function registerConnectionCommands(vscode, context, app, sidebar) {
         if (!await rememberCurrentFolder(vscode, app)) throw new Error('Unsupported SSH authority');
     });
 
+    register('clearRecent', async () => {
+        await app.store.clearRecentHosts();
+        app.notifyChanged();
+    });
+
     register('showConfig', () => vscode.commands.executeCommand('opensshremotes.openConfigFile'));
 
     register('openWebsite', () => vscode.env.openExternal(vscode.Uri.parse(homepage)));
 
+    register('openPublisherWebsite', () => vscode.env.openExternal(vscode.Uri.parse(PUBLISHER_WEBSITE)));
+
+    register('getStarted', () => vscode.commands.executeCommand('workbench.action.openWalkthrough', WALKTHROUGH_ID, false));
+
     register('refresh', () => {
         app.reloadSshConfig();
+        if (app.store.readPreferences().checkReachability) app.reachability?.checkNow().catch(() => {});
         app.sync.schedule();
         if (app.sshConfig.warnings.length) vscode.window.showWarningMessage(app.sshConfig.warnings.join('; '));
     });
@@ -81,4 +140,4 @@ function registerConnectionCommands(vscode, context, app, sidebar) {
     register('clearSearch', () => sidebar.clearSearch());
 }
 
-module.exports = { registerConnectionCommands, rememberCurrentFolder, connect };
+module.exports = { registerConnectionCommands, rememberCurrentFolder, connect, openTerminal, WALKTHROUGH_ID };

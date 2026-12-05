@@ -82,3 +82,42 @@ test('favorites section can be hidden', () => {
     const { rows } = build({ preferences: { favorites: false, inheritColors: true } });
     assert.equal(rows[0].type, 'group');
 });
+
+test('recent: most recent first, only existing hosts, limited, and optional', () => {
+    const recentHosts = ['db-1', 'deleted-host', 'web-1', 'laptop', 'unorganized', 'remote', 'web-1'];
+    const { rows } = build({ recentHosts });
+    assert.deepEqual(rows.map((row) => row.type), ['favorites', 'recent', 'group', 'host', 'host', 'host']);
+    const recent = rows[1];
+    assert.equal(recent.label, 'Recent');
+    assert.equal(recent.id, nodeId({ type: 'recent' }));
+    assert.deepEqual(recent.children.map((row) => row.alias), ['db-1', 'web-1', 'laptop', 'unorganized', 'remote']);
+
+    assert.equal(build({ recentHosts, preferences: { favorites: true, showRecent: false, inheritColors: true } }).rows[1].type, 'group');
+    assert.equal(build({ recentHosts: ['deleted-host'] }).rows[1].type, 'group', 'hidden when no recent host exists');
+    assert.ok(build({ recentHosts, filter: 'web' }).rows.every((row) => row.type === 'host'), 'search shows a flat list');
+});
+
+test('search: "#tag" filters by tag prefix; plain text also matches tags', () => {
+    const tagged = { ...organizer, hosts: { ...organizer.hosts, laptop: { tags: ['php8', 'personal'] }, 'db-1': { group: 'prod', tags: ['mysql'] } } };
+    const aliases = (filter) => build({ organizer: tagged, filter }).rows.map((row) => row.alias);
+    assert.deepEqual(aliases('#php'), ['laptop']);
+    assert.deepEqual(aliases('#my'), ['db-1']);
+    assert.deepEqual(aliases('#prod'), [], 'a tag search does not match group names');
+    assert.deepEqual(aliases('personal'), ['laptop']);
+    assert.deepEqual(build({ organizer: tagged }).rows.find((row) => row.alias === 'laptop').tags, ['php8', 'personal']);
+});
+
+test('tag filters: exact for known tags, prefix while typing, several tags and text combined', () => {
+    const tagged = {
+        ...organizer,
+        tags: [{ name: 'php', color: '#111111' }],
+        hosts: { ...organizer.hosts, laptop: { tags: ['php', 'acme'] }, 'db-1': { group: 'prod', tags: ['php8', 'acme'] }, 'web-1': { group: 'web', tags: ['acme'] } },
+    };
+    const aliases = (filter) => build({ organizer: tagged, filter }).rows.map((row) => row.alias).sort();
+    assert.deepEqual(aliases('#php'), ['laptop'], '"php" is a tag, so it does not match "php8"');
+    assert.deepEqual(aliases('#php8'), ['db-1']);
+    assert.deepEqual(aliases('#ac'), ['db-1', 'laptop', 'web-1'], 'prefix while typing');
+    assert.deepEqual(aliases('#acme #php8'), ['db-1'], 'all tags must match');
+    assert.deepEqual(aliases('#acme laptop'), ['laptop'], 'tags and text combined');
+    assert.deepEqual(aliases('#acme production'), ['db-1', 'web-1'], 'text also matches the group path');
+});

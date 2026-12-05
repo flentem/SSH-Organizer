@@ -1,11 +1,12 @@
 'use strict';
 // Creating, editing, duplicating and deleting SSH hosts.
 // These are the only commands that modify the user's SSH configuration. They never write
-// passwords, keys or any directive other than Host, HostName, User and Port.
+// passwords or keys, and no directive other than Host, HostName, User, Port, IdentityFile
+// (the path of a key file) and ProxyJump. The last two stay local and are never synchronized.
 const fs = require('fs');
 const grouping = require('../organization/grouping');
 const { validateSnapshot } = require('../organization/snapshot');
-const { isValidHostAlias } = require('../ssh/hosts');
+const { isValidHostAlias, normalizeHostOptions } = require('../ssh/hosts');
 const { addHostBlocks, findStandaloneHostBlock, changeHostBlock } = require('../ssh/config-writer');
 const { isPlainObject, trimmedString } = require('../utils/validation');
 const { registerCommand, executeCommand, confirmModal } = require('./command-helpers');
@@ -24,7 +25,8 @@ function createHostService(app) {
 
     /**
      * Add a new Host block to the SSH configuration and organize it.
-     * @param {{ alias: string, hostname: string, user?: string, port: number, group?: string | null, folder?: string }} value
+     * @param {{ alias: string, hostname: string, user?: string, port: number, group?: string | null, folder?: string,
+     *   identityFile?: string, proxyJump?: string }} value
      */
     async function createHost(value) {
         if (!isPlainObject(value)) throw new Error('Enter SSH connection details');
@@ -43,7 +45,8 @@ function createHostService(app) {
         const organizer = app.store.readOrganizer();
         if (group !== null && !organizer.groups.some((candidate) => candidate.id === group)) throw new Error('Unknown group');
 
-        const metadata = { group, ...(folder ? { folders: [folder] } : {}) };
+        const options = normalizeHostOptions(value);
+        const metadata = { group, ...(folder ? { folders: [folder] } : {}), added: Date.now() };
         const target = { hostname, ...(user ? { user } : {}), port: value.port };
         const validated = validateSnapshot({ groups: organizer.groups, hosts: { [alias]: metadata }, targets: { [alias]: target } });
 
@@ -56,21 +59,34 @@ function createHostService(app) {
             throw new Error('Resolve SSH configuration read warnings before adding a host: ' + app.sshConfig.warnings.join('; '));
         }
 
-        addHostBlocks(configFile, validated.targets, app.sshConfig.aliases);
+        addHostBlocks(configFile, validated.targets, app.sshConfig.aliases, { [alias]: options });
         await app.store.updateOrganizer((current) => {
             current.hosts[alias] = validated.hosts[alias];
         });
         afterSshConfigChange();
     }
 
-    /** Change HostName, User and Port of an existing standalone Host block. */
+    /**
+     * Change HostName, User and Port of an existing standalone Host block. The key file and
+     * jump host are only rewritten when they differ from what the configuration has now, so
+     * untouched fields never change (for example a block with several IdentityFile lines).
+     */
     async function editHost(node, value) {
         app.sync.assertIdle(SYNC_RUNNING);
         const alias = node?.host;
+        app.sshConfig.reload();
         if (!alias || !app.sshConfig.hasAlias(alias)) throw new Error('Import the host locally before editing');
         const user = trimmedString(value?.user);
         const target = { hostname: trimmedString(value?.hostname), ...(user ? { user } : {}), port: value?.port };
-        changeHostBlock(app.sshConfig.configFile(), alias, target);
+        const requested = normalizeHostOptions(value);
+        const current = app.sshConfig.options[alias] || {};
+        const changes = {};
+        for (const key of ['identityFile', 'proxyJump']) {
+            if (typeof value?.[key] === 'string' && (requested[key] || undefined) !== (current[key] || undefined)) {
+                changes[key] = requested[key] || null;
+            }
+        }
+        changeHostBlock(app.sshConfig.configFile(), alias, target, changes);
         // The local SSH configuration is now the source of truth for this host.
         await app.store.forgetRemoteTarget(alias);
         afterSshConfigChange();
@@ -87,44 +103,66 @@ function createHostService(app) {
 
         const alias = trimmedString(value.alias);
         delete source.label;
+        delete source.order;
+        source.added = Date.now();
         await app.updateOrganizer((organizer) => {
             organizer.hosts[alias] = { ...JSON.parse(JSON.stringify(source)), group: source.group || null };
         });
     }
 
-    /** Delete a host's SSH entry (if it has one) and its organizer metadata, after confirmation. */
-    async function deleteHost(node) {
-        const alias = node?.host;
-        if (!alias || !app.hasHost(alias)) return;
+    /**
+     * Delete hosts' SSH entries (where they have one) and organizer metadata, after one
+     * confirmation for all of them.
+     * @param {string[]} requestedAliases
+     */
+    async function deleteHosts(requestedAliases) {
+        const aliases = [...new Set(requestedAliases)].filter((alias) => app.hasHost(alias));
+        if (!aliases.length) return;
         app.sync.assertIdle(SYNC_RUNNING);
 
         app.sshConfig.reload();
-        const definedLocally = app.sshConfig.hasAlias(alias);
         const configFile = app.sshConfig.configFile();
+        const definedLocally = new Map(aliases.map((alias) => [alias, app.sshConfig.hasAlias(alias)]));
         // Refuse ambiguous configurations before asking the user anything.
-        if (definedLocally) findStandaloneHostBlock(configFile, alias);
+        for (const [alias, local] of definedLocally) {
+            if (local) findStandaloneHostBlock(configFile, alias);
+        }
 
+        const single = aliases.length === 1;
+        const names = single ? aliases[0] : aliases.slice(0, 5).join(', ') + (aliases.length > 5 ? ', …' : '');
         const confirmed = await confirmModal(
             app.vscode,
-            'Delete SSH host ' + alias + '? This removes its local SSH entry and organizer metadata. '
+            (single ? 'Delete SSH host ' + names + '? This removes its local SSH entry and organizer metadata. '
+                : 'Delete ' + aliases.length + ' SSH hosts (' + names + ')? This removes their local SSH entries and organizer metadata. ')
                 + 'Other computers retain their independently configured SSH entries. Remote files and SSH keys are not deleted.',
-            'Delete host',
+            single ? 'Delete host' : 'Delete hosts',
         );
         if (!confirmed) return;
         app.sync.assertIdle(SYNC_RUNNING);
 
         app.sshConfig.reload();
-        if (app.sshConfig.hasAlias(alias) !== definedLocally) throw new Error('SSH configuration changed; retry');
-        if (definedLocally) changeHostBlock(configFile, alias, null);
+        for (const [alias, local] of definedLocally) {
+            if (app.sshConfig.hasAlias(alias) !== local) throw new Error('SSH configuration changed; retry');
+        }
+        for (const [alias, local] of definedLocally) {
+            if (local) changeHostBlock(configFile, alias, null);
+        }
 
         const { dissolve } = app.store.readDragSettings();
-        await app.store.updateOrganizer((organizer) => grouping.forgetHost(organizer, alias, dissolve));
-        await app.store.forgetRemoteTarget(alias);
+        await app.store.updateOrganizer((organizer) => {
+            for (const alias of aliases) grouping.forgetHost(organizer, alias, dissolve);
+        });
+        for (const alias of aliases) await app.store.forgetRemoteTarget(alias);
         afterSshConfigChange();
-        app.vscode.window.showInformationMessage('Deleted SSH host ' + alias);
+        app.vscode.window.showInformationMessage(single ? 'Deleted SSH host ' + names : 'Deleted ' + aliases.length + ' SSH hosts');
     }
 
-    return { createHost, editHost, duplicateHost, deleteHost };
+    /** Delete one host, after confirmation. */
+    async function deleteHost(node) {
+        if (node?.host) await deleteHosts([node.host]);
+    }
+
+    return { createHost, editHost, duplicateHost, deleteHost, deleteHosts };
 }
 
 /**

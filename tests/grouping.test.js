@@ -82,3 +82,42 @@ test('colors can be set and cleared for groups, hosts and folders', () => {
     setNodeColor(organizer, { type: 'folder', host: 'a', folder: '/srv' }, undefined);
     assert.deepEqual(organizer.hosts.a.folderColors, []);
 });
+
+test('connection warnings: nearest group up the hierarchy wins; validated in snapshots', () => {
+    const { connectionWarningFor, setGroupWarning } = require('../src/organization/grouping');
+    const { validateSnapshot } = require('../src/organization/snapshot');
+    const organizer = {
+        groups: [{ id: 'acme', name: 'Acme', warning: 'caution' }, { id: 'prod', name: 'Production', parent: 'acme' }, { id: 'home', name: 'Home' }],
+        hosts: { web: { group: 'prod' }, nas: { group: 'home' }, loose: {} },
+    };
+    assert.equal(connectionWarningFor(organizer, 'web').level, 'caution', 'inherited from Acme');
+    setGroupWarning(organizer, 'prod', 'danger');
+    assert.deepEqual(connectionWarningFor(organizer, 'web'), { level: 'danger', group: organizer.groups[1] });
+    assert.equal(connectionWarningFor(organizer, 'nas'), null);
+    assert.equal(connectionWarningFor(organizer, 'loose'), null);
+    setGroupWarning(organizer, 'prod', null);
+    assert.equal(Object.hasOwn(organizer.groups[1], 'warning'), false);
+
+    assert.equal(validateSnapshot({ groups: organizer.groups, hosts: {}, targets: {} }).groups[0].warning, 'caution');
+    assert.throws(() => validateSnapshot({ groups: [{ id: 'g', name: 'G', warning: 'red' }], hosts: {}, targets: {} }), /Invalid group/);
+});
+
+test('moveGroup reorders siblings, nests groups and never creates cycles', () => {
+    const { moveGroup } = require('../src/organization/grouping');
+    const organizer = {
+        groups: [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C', parent: 'a' }, { id: 'd', name: 'D', parent: 'c' }],
+        hosts: {},
+    };
+    const order = () => organizer.groups.map((group) => group.id + (group.parent ? '<' + group.parent : '')).join(' ');
+    assert.equal(moveGroup(organizer, 'b', { position: 'before', targetId: 'a' }), true);
+    assert.equal(order(), 'b a c<a d<c');
+    assert.equal(moveGroup(organizer, 'a', { position: 'inside', targetId: 'd' }), false, 'not into its own subgroup');
+    assert.equal(moveGroup(organizer, 'a', { position: 'after', targetId: 'a' }), false, 'not next to itself');
+    assert.equal(order(), 'b a c<a d<c');
+    assert.equal(moveGroup(organizer, 'd', { position: 'after', targetId: 'b' }), true);
+    assert.equal(order(), 'b d a c<a');
+    assert.equal(moveGroup(organizer, 'b', { position: 'inside', targetId: 'c' }), true);
+    assert.equal(order(), 'd a c<a b<c');
+    assert.equal(moveGroup(organizer, 'b', { position: 'root' }), true);
+    assert.equal(order(), 'd a c<a b');
+});

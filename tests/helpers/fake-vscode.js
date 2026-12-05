@@ -58,14 +58,20 @@ function createWebview() {
  * @param {Record<string, object>} [options.userSettings] `section.key` -> value (user level)
  * @param {Record<string, object>} [options.workspaceSettings] `section.key` -> value (workspace level)
  * @param {object[]} [options.workspaceFolders]
+ * @param {string[]} [options.installedExtensions] ids listed in `vscode.extensions.all`
  */
-function createFakeVscode({ userSettings = {}, workspaceSettings = {}, workspaceFolders } = {}) {
+function createFakeVscode({ userSettings = {}, workspaceSettings = {}, workspaceFolders, installedExtensions = [] } = {}) {
     const commands = new Map();
     const dialogs = { warnings: [], inputs: [], quickPicks: [], saveDialogs: [], openDialogs: [] };
     const shown = { errors: [], information: [], warnings: [] };
     const views = {};
     const panels = [];
     const openedExternal = [];
+    const terminals = [];
+    const clipboard = { text: '' };
+    const quickPicks = [];
+    const statusBarItems = [];
+    const diagnosticCollections = [];
 
     const configuration = (section) => ({
         get(key, defaultValue) {
@@ -91,7 +97,29 @@ function createFakeVscode({ userSettings = {}, workspaceSettings = {}, workspace
 
     const vscode = {
         Uri,
+        ThemeIcon: class ThemeIcon {
+            constructor(id) { this.id = id; }
+        },
         ViewColumn: { One: 1 },
+        QuickPickItemKind: { Separator: -1, Default: 0 },
+        StatusBarAlignment: { Left: 1, Right: 2 },
+        DiagnosticSeverity: { Error: 0, Warning: 1, Information: 2, Hint: 3 },
+        Range: class Range {
+            constructor(startLine, startCharacter, endLine, endCharacter) { Object.assign(this, { startLine, startCharacter, endLine, endCharacter }); }
+        },
+        Diagnostic: class Diagnostic {
+            constructor(range, message, severity) { Object.assign(this, { range, message, severity }); }
+        },
+        languages: {
+            createDiagnosticCollection(name) {
+                const collection = { name, entries: new Map(), set(uri, list) { this.entries.set(uri.fsPath, list); }, clear() { this.entries.clear(); }, dispose() {} };
+                diagnosticCollections.push(collection);
+                return collection;
+            },
+        },
+        ThemeColor: class ThemeColor {
+            constructor(id) { this.id = id; }
+        },
         ConfigurationTarget: { Global: 1 },
         workspace: {
             workspaceFolders,
@@ -100,15 +128,46 @@ function createFakeVscode({ userSettings = {}, workspaceSettings = {}, workspace
         },
         window: {
             showErrorMessage: (message) => shown.errors.push(message),
+            setStatusBarMessage: (message) => { shown.statusBar = message; return { dispose() {} }; },
             showInformationMessage: (message) => shown.information.push(message),
             showWarningMessage: async (message, ...rest) => {
                 shown.warnings.push(message);
                 return rest.length ? dialogs.warnings.shift() : undefined;
             },
             showInputBox: async () => dialogs.inputs.shift(),
-            showQuickPick: async () => dialogs.quickPicks.shift(),
+            // Queue a value, or a function that chooses from the offered items.
+            showQuickPick: async (items, options) => {
+                const next = dialogs.quickPicks.shift();
+                return typeof next === 'function' ? next(await items, options) : next;
+            },
             showSaveDialog: async () => dialogs.saveDialogs.shift(),
             showOpenDialog: async () => dialogs.openDialogs.shift(),
+            createQuickPick() {
+                const handlers = {};
+                const on = (name) => (handler) => { handlers[name] = handler; return { dispose() {} }; };
+                const quickPick = {
+                    items: [], selectedItems: [], visible: false, disposed: false,
+                    show() { this.visible = true; quickPicks.push(this); },
+                    hide() { this.visible = false; handlers.hide?.(); },
+                    dispose() { this.disposed = true; },
+                    onDidAccept: on('accept'), onDidTriggerItemButton: on('button'), onDidHide: on('hide'),
+                    /** Simulate choosing an item and pressing Enter. */
+                    accept(item) { this.selectedItems = [item]; handlers.accept?.(); },
+                    /** Simulate clicking one of an item's buttons. */
+                    triggerButton(item, button) { handlers.button?.({ item, button }); },
+                };
+                return quickPick;
+            },
+            createStatusBarItem(id, alignment, priority) {
+                const item = { id, alignment, priority, text: '', visible: false, show() { this.visible = true; }, hide() { this.visible = false; }, dispose() { this.disposed = true; } };
+                statusBarItems.push(item);
+                return item;
+            },
+            createTerminal(options) {
+                const terminal = { options, shown: false, show() { this.shown = true; } };
+                terminals.push(terminal);
+                return terminal;
+            },
             registerWebviewViewProvider(id, provider) {
                 views[id] = provider;
                 return { dispose() {} };
@@ -136,8 +195,12 @@ function createFakeVscode({ userSettings = {}, workspaceSettings = {}, workspace
             },
             executeCommand: async (name, ...args) => commands.get(name)?.(...args),
         },
-        extensions: { getExtension: () => ({}) },
+        extensions: { getExtension: () => ({}), all: installedExtensions.map((id) => ({ id })) },
         env: {
+            clipboard: {
+                writeText: async (text) => { clipboard.text = text; },
+                readText: async () => clipboard.text,
+            },
             openExternal: async (uri) => {
                 openedExternal.push(uri.toString());
                 return true;
@@ -153,7 +216,7 @@ function createFakeVscode({ userSettings = {}, workspaceSettings = {}, workspace
         return webview;
     }
 
-    return { vscode, commands, dialogs, shown, views, panels, openedExternal, showSidebar };
+    return { vscode, commands, dialogs, shown, views, panels, openedExternal, terminals, clipboard, quickPicks, statusBarItems, diagnosticCollections, showSidebar };
 }
 
 /**
