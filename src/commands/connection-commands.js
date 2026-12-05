@@ -5,6 +5,7 @@ const grouping = require('../organization/grouping');
 const { isValidHostAlias, hostAliasFromRemoteUri, REMOTE_AUTHORITY_PREFIX } = require('../ssh/hosts');
 const { registerCommand, executeCommand, pickHost } = require('./command-helpers');
 const { buildSshTerminalCommand, resolveSshExecutable } = require('../ssh/terminal');
+const { announceConnection } = require('../connected-host');
 const { homepage, publisher, name: packageName } = require('../../package.json');
 
 /** Website of the publisher, linked from the About page. */
@@ -32,11 +33,13 @@ async function connect(vscode, app, node, newWindow) {
     // Another window is already connected to this host: VS Code focuses the window that has
     // its folder open instead of opening the folder a second time.
     const open = app.openWindows?.openWindows().get(alias);
-    if (!node?.folder && open && !open.current) {
+    if (!node?.folder && open && !open.current && open.folder) {
         const folderUri = vscode.Uri.from({ scheme: 'vscode-remote', authority, path: open.folder });
         await vscode.commands.executeCommand('vscode.openFolder', folderUri, { forceNewWindow: true });
         return;
     }
+    // Tells the new window which host it is on, also when no folder is opened.
+    await announceConnection(app.context, alias);
     if (node?.folder) {
         const folderUri = vscode.Uri.from({ scheme: 'vscode-remote', authority, path: node.folder });
         await vscode.commands.executeCommand('vscode.openFolder', folderUri, { forceNewWindow: newWindow });

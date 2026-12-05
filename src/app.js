@@ -28,6 +28,8 @@ class OrganizerApp {
         this.sync = undefined;
         /** @type {ReturnType<import('./open-windows').createOpenWindowTracker> | undefined} assigned during activation */
         this.openWindows = undefined;
+        /** The SSH host this window is connected to, if any; assigned during activation. */
+        this.connectedHost = null;
         /** @type {ReturnType<import('./reachability').createReachabilityChecker> | undefined} assigned during activation */
         this.reachability = undefined;
         /** @type {ReturnType<import('./sync/engine').createSyncEngine>} assigned during activation */

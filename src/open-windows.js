@@ -6,7 +6,6 @@
 // renewed regularly and removed when the window closes; entries that were not renewed
 // (for example after a crash) are ignored. Nothing leaves this computer.
 const crypto = require('crypto');
-const { hostAliasFromRemoteUri } = require('./ssh/hosts');
 
 const HEARTBEAT_MS = 30 * 1000;
 const STALE_AFTER_MS = 90 * 1000;
@@ -19,8 +18,8 @@ const POLL_MS = 15 * 1000;
  */
 function createOpenWindowTracker(vscode, app, { now = Date.now } = {}) {
     const windowId = crypto.randomUUID();
-    const uri = vscode.workspace.workspaceFolders?.[0]?.uri;
-    const alias = hostAliasFromRemoteUri(uri);
+    const alias = app.connectedHost?.alias;
+    const folder = app.connectedHost?.folder || '';
     const timers = [];
     let disposed = false;
 
@@ -36,7 +35,7 @@ function createOpenWindowTracker(vscode, app, { now = Date.now } = {}) {
 
     async function announce() {
         if (disposed) return;
-        await app.store.writeWindowPresence(windowId, { alias, folder: uri.path, at: now() }, STALE_AFTER_MS, now());
+        await app.store.writeWindowPresence(windowId, { alias, folder, at: now() }, STALE_AFTER_MS, now());
     }
 
     // Redraw when windows open or close elsewhere.

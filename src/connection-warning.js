@@ -1,11 +1,11 @@
 'use strict';
 // A status bar banner in windows connected to a host whose group has a connection warning
-// (for example "Production"), so it is obvious which window can do damage.
+// (for example "Production"), so it is obvious which window can do damage. How the window
+// knows its host is explained in connected-host.js.
 //
 // VS Code has no API to recolor a single window without writing settings files (possibly on
 // the server), so the banner uses the status bar's own warning and error colors instead.
 const { connectionWarningFor, groupPath } = require('./organization/grouping');
-const { hostAliasFromRemoteUri } = require('./ssh/hosts');
 
 const LABELS = { caution: 'Caution', danger: 'Danger' };
 const BACKGROUNDS = { caution: 'statusBarItem.warningBackground', danger: 'statusBarItem.errorBackground' };
@@ -16,7 +16,7 @@ const BACKGROUNDS = { caution: 'statusBarItem.warningBackground', danger: 'statu
  * @returns {import('vscode').Disposable}
  */
 function createConnectionWarning(vscode, app) {
-    const alias = hostAliasFromRemoteUri(vscode.workspace.workspaceFolders?.[0]?.uri);
+    const alias = app.connectedHost?.alias;
     if (!alias) return { dispose() {} };
 
     // High priority: shown at the far left, next to the remote indicator.

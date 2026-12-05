@@ -1016,3 +1016,39 @@ test('hidden menu items are a validated preference', async () => {
         client.dispose();
     }
 });
+
+test('a window without a folder knows its host when SSH Organizer opened it, also after a reload', async () => {
+    await withTempDir(async (directory) => {
+        const config = path.join(directory, 'config');
+        fs.writeFileSync(config, 'Host prod-web\n    HostName web.example.com\n');
+        const globalStorage = new Map([['organizer', { groups: [{ id: 'p', name: 'Production', warning: 'danger' }], hosts: { 'prod-web': { group: 'p' } } }]]);
+        const local = openWindow(config, { globalStorage });
+        const opened = [];
+        local.commands.set('vscode.newWindow', (options) => opened.push(options.remoteAuthority));
+        await local.run('open', { type: 'host', host: 'prod-web' });
+        assert.deepEqual(opened, ['ssh-remote+prod-web']);
+        assert.equal(local.statusBarItems.length, 0, 'the local window has no banner and leaves the note alone');
+
+        // The new remote window has no folder open.
+        const workspaceStorage = new Map();
+        const remoteSettings = { userSettings: { 'remote.SSH.configFile': config, 'sshOrganizer.sync.interval': 0 }, remoteName: 'ssh-remote' };
+        const remote = activateExtension({ globalStorage, workspaceStorage, ...remoteSettings });
+        const banner = remote.statusBarItems.find((item) => item.id === 'sshOrganizer.connectionWarning');
+        assert.equal(banner.visible, true);
+        assert.equal(banner.text, '$(warning) Danger: Production');
+        assert.equal(globalStorage.has('pendingConnection'), false, 'the note is claimed');
+
+        // After a reload the window still knows its host; another remote window does not take it.
+        remote.dispose();
+        const reloaded = activateExtension({ globalStorage, workspaceStorage, ...remoteSettings });
+        assert.equal(reloaded.statusBarItems[0].text, '$(warning) Danger: Production');
+        const other = activateExtension({ globalStorage, workspaceStorage: new Map(), ...remoteSettings });
+        assert.equal(other.statusBarItems.length, 0);
+
+        // A note that is too old is ignored.
+        globalStorage.set('pendingConnection', { alias: 'prod-web', at: Date.now() - 10 * 60 * 1000 });
+        const late = activateExtension({ globalStorage, workspaceStorage: new Map(), ...remoteSettings });
+        assert.equal(late.statusBarItems.length, 0);
+        for (const client of [local, reloaded, other, late]) client.dispose();
+    });
+});
