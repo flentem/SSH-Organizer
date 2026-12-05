@@ -119,7 +119,11 @@ function createFakeVscode({ userSettings = {}, workspaceSettings = {}, workspace
                 return rest.length ? dialogs.warnings.shift() : undefined;
             },
             showInputBox: async () => dialogs.inputs.shift(),
-            showQuickPick: async () => dialogs.quickPicks.shift(),
+            // Queue a value, or a function that chooses from the offered items.
+            showQuickPick: async (items, options) => {
+                const next = dialogs.quickPicks.shift();
+                return typeof next === 'function' ? next(await items, options) : next;
+            },
             showSaveDialog: async () => dialogs.saveDialogs.shift(),
             showOpenDialog: async () => dialogs.openDialogs.shift(),
             createQuickPick() {

@@ -27,6 +27,7 @@ const { registerNativeMenuCommands } = require('./commands/native-menu-commands'
 const { registerCopyCommands } = require('./commands/copy-commands');
 const { registerQuickConnect } = require('./commands/quick-connect');
 const { createBulkActionHandler } = require('./commands/bulk-actions');
+const { registerImportCommands } = require('./commands/import-commands');
 const { hostAliasFromRemoteUri, isValidIdentityFile } = require('./ssh/hosts');
 const { createConnectionWarning } = require('./connection-warning');
 const { version } = require('../package.json');
@@ -108,6 +109,7 @@ function activate(context) {
     registerSyncCommands(vscode, context, app, settingsPanel);
     registerCopyCommands(vscode, context, app);
     registerQuickConnect(vscode, context, app);
+    registerImportCommands(vscode, context, app);
     registerNativeMenuCommands(vscode, context, sidebar);
 
     app.reloadSshConfig();

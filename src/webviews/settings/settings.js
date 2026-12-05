@@ -400,6 +400,9 @@
             button('Export', 'download', () => runAction('exportConfig')));
         addActionRow(files, 'Import JSON', 'Replace local organizer data after confirmation.',
             button('Import', 'transfer', () => runAction('importConfig')));
+        addActionRow(addSection('Other SSH tools'), 'Import from PuTTY, MobaXterm or an SSH config file',
+            'Adds hostname, user and port of the sessions you choose. Passwords are never imported.',
+            button('Import hosts', 'transfer', () => runAction('importHosts')));
         addActionRow(addSection('SSH hosts'), 'Import missing SSH hosts',
             String(settings.missing?.length || 0) + ' cloud aliases are not present in your local SSH config.',
             button('Review hosts', 'cloud', () => runAction('importTargets')));

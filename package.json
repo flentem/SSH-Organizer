@@ -217,6 +217,11 @@
         "category": "SSH Organizer"
       },
       {
+        "command": "sshOrganizer.importHosts",
+        "title": "Import Hosts from PuTTY, MobaXterm or SSH Config…",
+        "category": "SSH Organizer"
+      },
+      {
         "command": "sshOrganizer.backupHistory",
         "title": "Backup History",
         "category": "SSH Organizer"

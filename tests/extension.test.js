@@ -614,3 +614,39 @@ test('local windows have no connection warning banner', () => {
         client.dispose();
     }
 });
+
+test('importing MobaXterm sessions adds chosen hosts and creates their groups', async () => {
+    await withTempDir(async (directory) => {
+        const config = path.join(directory, 'config');
+        fs.writeFileSync(config, 'Host existing\n    HostName existing.example.com\n');
+        const sessions = path.join(directory, 'export.mxtsessions');
+        fs.writeFileSync(sessions, [
+            '[Bookmarks_1]', 'SubRep=Customers\\Acme',
+            'web=#109#0%web.acme.example%2222%deploy%%', 'db=#109#0%db.acme.example%22%%%',
+            'same as existing=#109#0%existing.example.com%22%%%',
+        ].join('\r\n'));
+        const client = openWindow(config);
+        try {
+            client.dialogs.quickPicks.push((items) => items.find((item) => item.label.includes('MobaXterm')));
+            client.dialogs.openDialogs.push([{ fsPath: sessions }]);
+            client.dialogs.quickPicks.push((items, options) => {
+                assert.equal(options.canPickMany, true);
+                assert.match(options.placeHolder, /1 already present/);
+                return items.filter((item) => item.label === 'web');
+            });
+            client.dialogs.warnings.push('Import');
+            await client.run('importHosts');
+
+            assert.deepEqual(readConnectionTargets(config).web, { hostname: 'web.acme.example', user: 'deploy', port: 2222 });
+            assert.equal(readConnectionTargets(config).db, undefined, 'only chosen hosts are added');
+            const organizer = client.organizer();
+            const acme = organizer.groups.find((group) => group.name === 'Acme');
+            assert.equal(organizer.groups.find((group) => group.id === acme.parent).name, 'Customers');
+            assert.equal(organizer.hosts.web.group, acme.id);
+            assert.ok(fs.readdirSync(directory).some((name) => name.startsWith('config.ssh-organizer-backup-')));
+            assert.match(client.shown.information.at(-1), /Imported 1 SSH hosts/);
+        } finally {
+            client.dispose();
+        }
+    });
+});

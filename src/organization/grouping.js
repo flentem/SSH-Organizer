@@ -162,6 +162,23 @@ function connectionWarningFor(organizer, alias) {
     return null;
 }
 
+/**
+ * Find or create nested groups by name, e.g. ['Customers', 'Acme'].
+ * @returns {string | null} id of the innermost group; null for an empty path
+ */
+function ensureGroupPath(organizer, names, createId) {
+    let parent = null;
+    for (const name of names) {
+        let group = organizer.groups.find((candidate) => (candidate.parent || null) === parent && candidate.name === name);
+        if (!group) {
+            group = { id: createId(), name, parent };
+            organizer.groups.push(group);
+        }
+        parent = group.id;
+    }
+    return parent;
+}
+
 /** Set (`caution`/`danger`) or clear (null) a group's connection warning. */
 function setGroupWarning(organizer, groupId, level) {
     const group = findGroup(organizer, groupId);
@@ -171,6 +188,7 @@ function setGroupWarning(organizer, groupId, level) {
 }
 
 module.exports = {
+    ensureGroupPath,
     connectionWarningFor,
     setGroupWarning,
     UNNAMED_GROUP,

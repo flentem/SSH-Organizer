@@ -31,6 +31,7 @@ SSH Organizer works with the SSH configuration you already have. Connections sti
 - **Project folders.** Save the folders you work in on each server, and open them straight from the sidebar.
 - **Add and edit hosts.** Add a new server, or edit, duplicate or delete one, without opening your SSH config. A backup of the file is made before every change.
 - **Sync between computers (optional).** Keep the same organization on your laptop and desktop, end-to-end encrypted, using storage you choose.
+- **Import from other tools.** Bring your sessions from PuTTY, MobaXterm or another SSH config file (for example a Termius export). MobaXterm folders become groups.
 - **Backups, import and export.** Restore an earlier state, or move your setup to another computer.
 
 ## Getting started
