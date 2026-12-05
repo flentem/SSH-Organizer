@@ -15,6 +15,7 @@
         editHost: 'Edit SSH connection',
         duplicateHost: 'Duplicate connection',
         notes: 'Notes and link',
+        commands: 'Saved commands',
     };
 
     /** Label of the single text field used by the simple forms. */
@@ -92,6 +93,49 @@
                 wrapper.append(input);
                 parent.append(wrapper);
                 return input;
+            }
+
+            /**
+             * An editable list of small records, e.g. saved commands: one card per entry with a
+             * remove button, and an add button below.
+             * @param {{ key: string, label: string, placeholder?: string, type?: string }[]} fields
+             * @returns {() => object[]} reads the entries
+             */
+            function addListEditor(entries, fields, addLabel, maximum) {
+                const container = createElement('div', 'list-editor');
+                const addButton = createElement('button', 'list-add', addLabel);
+                addButton.type = 'button';
+                const cards = [];
+
+                function addCard(entry = {}) {
+                    const card = createElement('div', 'list-card');
+                    const inputs = {};
+                    for (const field of fields) {
+                        inputs[field.key] = addField(field.label, entry[field.key], field.type || 'text', card);
+                        if (field.placeholder) inputs[field.key].placeholder = field.placeholder;
+                    }
+                    const remove = createElement('button', 'list-remove');
+                    remove.type = 'button';
+                    remove.title = 'Remove';
+                    remove.setAttribute('aria-label', 'Remove');
+                    remove.append(sidebar.icon('trash'));
+                    remove.onclick = () => {
+                        card.remove();
+                        cards.splice(cards.indexOf(record), 1);
+                        addButton.disabled = false;
+                    };
+                    card.append(remove);
+                    const record = { inputs };
+                    cards.push(record);
+                    container.append(card);
+                    addButton.disabled = cards.length >= maximum;
+                    return inputs;
+                }
+
+                for (const entry of entries) addCard(entry);
+                addButton.onclick = () => Object.values(addCard())[0].focus();
+                form.append(container, addButton);
+                return () => cards.map(({ inputs }) => Object.fromEntries(Object.entries(inputs).map(([key, input]) => [key, input.value])));
             }
 
             /** Collapsible key file and jump host fields; written to the local SSH config only. */
@@ -193,6 +237,14 @@
                 const link = addField('Link (optional)', node.link || '', 'url');
                 link.placeholder = 'https://admin.example.com';
                 return () => ({ note: note.value, link: link.value });
+            }
+
+            if (action === 'commands') {
+                form.append(createElement('p', 'hint', 'One-click commands for this host, run in a terminal over SSH. You stay in the remote shell afterwards. Synchronized with your other computers, encrypted.'));
+                return addListEditor(node.commands?.length ? node.commands : [{}], [
+                    { key: 'name', label: 'Name', placeholder: 'Tail nginx errors' },
+                    { key: 'command', label: 'Command', placeholder: 'sudo tail -f /var/log/nginx/error.log' },
+                ], 'Add command', 30);
             }
 
             if (action === 'move') {

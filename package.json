@@ -95,6 +95,12 @@
         "icon": "$(terminal)"
       },
       {
+        "command": "sshOrganizer.runCommand",
+        "title": "Run Saved Command…",
+        "category": "SSH Organizer",
+        "icon": "$(play)"
+      },
+      {
         "command": "sshOrganizer.refresh",
         "title": "Refresh SSH Hosts",
         "category": "SSH Organizer",
@@ -280,6 +286,16 @@
       {
         "command": "sshOrganizer.native.notes",
         "title": "Notes and Link…",
+        "category": "SSH Organizer"
+      },
+      {
+        "command": "sshOrganizer.native.runCommand",
+        "title": "Run Saved Command…",
+        "category": "SSH Organizer"
+      },
+      {
+        "command": "sshOrganizer.native.commands",
+        "title": "Saved Commands…",
         "category": "SSH Organizer"
       },
       {
@@ -553,6 +569,16 @@
           "submenu": "sshOrganizer.native.warnings",
           "when": "webviewId == sshOrganizer && webviewSection == sshOrganizerRow && sshOrganizerKind == group",
           "group": "4_color@2"
+        },
+        {
+          "command": "sshOrganizer.native.runCommand",
+          "when": "webviewId == sshOrganizer && webviewSection == sshOrganizerRow && sshOrganizerKind == host && sshOrganizerHasCommands",
+          "group": "1_connection@7"
+        },
+        {
+          "command": "sshOrganizer.native.commands",
+          "when": "webviewId == sshOrganizer && webviewSection == sshOrganizerRow && sshOrganizerKind == host",
+          "group": "3_organize@6"
         }
       ],
       "sshOrganizer.native.colors": [
@@ -756,6 +782,14 @@
         },
         {
           "command": "sshOrganizer.native.warning.danger",
+          "when": "false"
+        },
+        {
+          "command": "sshOrganizer.native.runCommand",
+          "when": "false"
+        },
+        {
+          "command": "sshOrganizer.native.commands",
           "when": "false"
         }
       ],

@@ -16,6 +16,8 @@
         openTerminal: 'Open in terminal',
         openLink: 'Open link',
         notes: 'Notes and link',
+        runCommand: 'Run command',
+        commands: 'Saved commands',
         warning: 'Connection warning',
         editHost: 'Edit SSH connection',
         duplicateHost: 'Duplicate connection',
@@ -42,6 +44,8 @@
         openTerminal: 'terminal',
         openLink: 'link',
         notes: 'note',
+        runCommand: 'play',
+        commands: 'list',
         warning: 'warning',
         editHost: 'edit',
         duplicateHost: 'copy',
@@ -79,7 +83,7 @@
     const COPY_ACTIONS = ['copyHostname', 'copyAlias', 'copySshCommand', 'copyPath'];
 
     /** Actions that open a form in the sidebar instead of running directly. */
-    const FORM_ACTIONS = ['addGroup', 'rename', 'addFolder', 'move', 'editHost', 'duplicateHost', 'notes'];
+    const FORM_ACTIONS = ['addGroup', 'rename', 'addFolder', 'move', 'editHost', 'duplicateHost', 'notes', 'commands'];
 
     const PALETTE = [
         ['Blue', '#60a5fa'],
@@ -180,6 +184,15 @@
             });
         }
 
+        /** The host's saved commands; choosing one runs it in a terminal. */
+        function commandItems(node) {
+            return (node.commands || []).map((entry, index) => ({
+                label: entry.name,
+                leading: sidebar.icon('play'),
+                run: () => postForm('runCommand', node, index),
+            }));
+        }
+
         function copyItems(node, actions) {
             return actions.map((action) => ({
                 label: ACTION_LABELS[action],
@@ -253,6 +266,7 @@
         function createMenuItem(action, node) {
             if (action === 'color') return createSubmenuItem(ACTION_LABELS.color, ACTION_ICONS.color, () => colorItems(node));
             if (action === 'warning') return createSubmenuItem(ACTION_LABELS.warning, ACTION_ICONS.warning, () => warningItems(node));
+            if (action === 'runCommand') return createSubmenuItem(ACTION_LABELS.runCommand, ACTION_ICONS.runCommand, () => commandItems(node));
             const button = createElement('button');
             if (action === 'deleteHost') button.classList.add('danger');
             button.append(sidebar.icon(ACTION_ICONS[action]), document.createTextNode(ACTION_LABELS[action]));
@@ -316,8 +330,9 @@
             event.preventDefault();
             event.stopPropagation();
             close();
-            // "Open link" is only offered for hosts that have one.
-            const actions = (state.rowActions[node.type] || []).filter((action) => action !== 'openLink' || node.link);
+            // "Open link" and "Run command" are only offered when the host has a link or commands.
+            const actions = (state.rowActions[node.type] || [])
+                .filter((action) => (action !== 'openLink' || node.link) && (action !== 'runCommand' || node.commands?.length));
             if (!actions.length) return;
             menu = createElement('div', 'menu');
             const copyActions = actions.filter((action) => COPY_ACTIONS.includes(action));

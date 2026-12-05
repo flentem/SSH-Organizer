@@ -326,6 +326,27 @@ main {
     margin-left: auto;
 }
 
+/* List editor (saved commands, port forwards): one card per entry. */
+.list-card {
+    position: relative;
+    margin-top: 10px;
+    padding: 2px 10px 10px;
+    border: 1px solid var(--vscode-input-border, #8884);
+    border-radius: 4px;
+}
+
+.list-remove {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+}
+
+.list-add {
+    margin-top: 10px;
+    padding: 4px 10px;
+    border: 1px dashed var(--vscode-input-border, #8886);
+}
+
 /* "Key file and jump host" section of the host forms. */
 .formbox details {
     margin-top: 14px;

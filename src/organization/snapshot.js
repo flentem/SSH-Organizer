@@ -26,13 +26,16 @@ const LIMITS = Object.freeze({
     pathLength: 4096,
     noteLength: 2000,
     linkLength: 2048,
+    commands: 30,
+    commandNameLength: 80,
+    commandLength: 1000,
 });
 
 const GROUP_FIELDS = ['id', 'name', 'parent', 'color', 'automatic', 'warning'];
 
 /** Connection warning levels of a group, shown in windows connected to its hosts. */
 const WARNING_LEVELS = ['caution', 'danger'];
-const HOST_FIELDS = ['group', 'color', 'favorite', 'label', 'folders', 'folderColors', 'note', 'link'];
+const HOST_FIELDS = ['group', 'color', 'favorite', 'label', 'folders', 'folderColors', 'note', 'link', 'commands'];
 
 /** Hex colors, plus the theme color names written by early versions. */
 function isValidColor(color) {
@@ -60,6 +63,15 @@ function isValidLink(link) {
     } catch {
         return false;
     }
+}
+
+/** Saved commands: `[{ name, command }]`, each a single line. */
+function isValidCommandList(commands) {
+    return Array.isArray(commands)
+        && commands.length <= LIMITS.commands
+        && commands.every((entry) => isPlainObject(entry)
+            && isSafeText(entry.name, LIMITS.commandNameLength) && entry.name.trim() !== ''
+            && isSafeText(entry.command, LIMITS.commandLength) && entry.command.trim() !== '');
 }
 
 function isOptional(value, check) {
@@ -95,7 +107,8 @@ function isValidHostMetadata(metadata, groupIds) {
         && isOptional(metadata.folders, isValidFolderList)
         && isOptional(metadata.folderColors, isValidFolderColorList)
         && isOptional(metadata.note, isValidNote)
-        && isOptional(metadata.link, isValidLink);
+        && isOptional(metadata.link, isValidLink)
+        && isOptional(metadata.commands, isValidCommandList);
 }
 
 function isValidSnapshotAlias(alias) {
@@ -143,6 +156,9 @@ function validateSnapshot(data) {
             throw new Error('Invalid host metadata');
         }
         hosts[alias] = pickDefined(metadata, HOST_FIELDS);
+        if (metadata.commands) {
+            hosts[alias].commands = metadata.commands.map((entry) => pickDefined(entry, ['name', 'command']));
+        }
         if (metadata.folderColors) {
             hosts[alias].folderColors = metadata.folderColors.map((entry) => pickDefined(entry, ['path', 'color']));
         }
@@ -171,4 +187,4 @@ function hashSnapshot(value) {
     return crypto.createHash('sha256').update(JSON.stringify(canonicalize(value))).digest('hex');
 }
 
-module.exports = { LIMITS, WARNING_LEVELS, validateSnapshot, hashSnapshot, isValidColor, isValidRemoteFolder, isValidNote, isValidLink };
+module.exports = { LIMITS, WARNING_LEVELS, validateSnapshot, hashSnapshot, isValidColor, isValidRemoteFolder, isValidNote, isValidLink, isValidCommandList };

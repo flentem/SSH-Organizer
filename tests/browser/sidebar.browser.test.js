@@ -385,6 +385,33 @@ test('sidebar Webview behaviour at 320px', { skip: skipReason }, async (t) => {
         await page.mouse.move(300, 600);
     });
 
+    await t.test('saved commands: edit the list and run one from the menu', async () => {
+        await sendRows([{ ...host('web'), commands: [{ name: 'Restart PHP', command: 'sudo systemctl restart php-fpm' }] }, host('db')]);
+        const menuItems = () => page.locator('.menu:not(.sub) > button').allInnerTexts();
+        await page.locator('.row.host', { hasText: 'db.org' }).click({ button: 'right' });
+        assert.ok(!(await menuItems()).includes('Run command'), 'no commands, no Run command item');
+        await page.keyboard.press('Escape');
+
+        await page.locator('.row.host', { hasText: 'web.org' }).click({ button: 'right' });
+        await page.getByRole('button', { name: 'Run command' }).click();
+        await clearMessages();
+        await page.locator('.menu.sub button', { hasText: 'Restart PHP' }).click();
+        assert.deepEqual((await messages()).filter((m) => m.type === 'form'), [{ type: 'form', action: 'runCommand', id: 'web', value: 0 }]);
+        await emit(page, { type: 'formResult', ok: true });
+
+        await page.locator('.row.host', { hasText: 'web.org' }).click({ button: 'right' });
+        await page.getByRole('button', { name: 'Saved commands' }).click();
+        assert.equal(await page.locator('.list-card').count(), 1);
+        await page.getByRole('button', { name: 'Add command' }).click();
+        await page.locator('.list-card').nth(1).getByText('Name').locator('input').fill('Errors');
+        await page.locator('.list-card').nth(1).getByText('Command').locator('input').fill('tail -f /var/log/nginx/error.log');
+        await page.locator('.list-card').first().getByRole('button', { name: 'Remove' }).click();
+        await clearMessages();
+        await page.getByRole('button', { name: 'Save', exact: true }).click();
+        assert.deepEqual((await messages()).find((m) => m.type === 'form').value, [{ name: 'Errors', command: 'tail -f /var/log/nginx/error.log' }]);
+        await emit(page, { type: 'formResult', ok: true });
+    });
+
     await t.test('typing selects matching rows, like a file explorer', async () => {
         const folder = { id: 'f', key: 'f', type: 'folder', label: '/srv/shop.example.com', children: [] };
         const web = { ...host('web-01', 'acme'), children: [folder] };

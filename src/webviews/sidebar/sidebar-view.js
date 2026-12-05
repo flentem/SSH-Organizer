@@ -115,6 +115,10 @@ class SidebarViewProvider {
         const node = this.nodesById.get(context.sshOrganizerNode);
         if (!node || context.sshOrganizerKind !== node.type || !rowSupportsAction(node, action)) return;
 
+        if (action === 'runCommand') {
+            await this.handlers.runAction('runCommand', node);
+            return;
+        }
         // Color and warning entries carry their value; "custom" color opens the HEX form.
         if ((action === 'color' && value !== 'custom') || action === 'warning') {
             await this.handlers.submitForm(action, node, value ?? null);

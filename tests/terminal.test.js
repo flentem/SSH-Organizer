@@ -26,3 +26,10 @@ test('a folder becomes a quoted remote cd, so quotes and $ cannot break out', ()
     assert.throws(() => buildSshTerminalCommand({ alias: 'web-01', folder: 'relative/path' }), /Invalid remote folder/);
     assert.throws(() => buildSshTerminalCommand({ alias: 'web-01', folder: '/a\nb' }), /Invalid remote folder/);
 });
+
+test('a saved command runs through eval, then the remote shell stays open', () => {
+    const { shellArgs } = buildSshTerminalCommand({ alias: 'web', command: "tail -f /var/log/x.log # it's fine" });
+    assert.deepEqual(shellArgs, ['-t', 'web', `eval 'tail -f /var/log/x.log # it'\\''s fine'; exec "$SHELL" -l`]);
+    assert.throws(() => buildSshTerminalCommand({ alias: 'web', command: 'a\nb' }), /Invalid command/);
+    assert.throws(() => buildSshTerminalCommand({ alias: 'web', command: '  ' }), /Invalid command/);
+});

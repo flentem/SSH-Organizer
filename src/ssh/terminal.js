@@ -29,16 +29,22 @@ function resolveSshExecutable(vscode) {
  * @param {object} options
  * @param {string} options.alias SSH alias to connect to
  * @param {string} [options.folder] remote folder to change into
+ * @param {string} [options.command] command to run first; the remote shell stays open afterwards
  * @param {string} [options.sshPath] the OpenSSH client, `ssh` by default
  * @param {string} [options.configFile] SSH configuration; passed with -F unless it is the default
  * @returns {{ shellPath: string, shellArgs: string[] }}
  */
-function buildSshTerminalCommand({ alias, folder, sshPath = 'ssh', configFile }) {
+function buildSshTerminalCommand({ alias, folder, command, sshPath = 'ssh', configFile }) {
     if (!isValidHostAlias(alias)) throw new Error('Invalid SSH alias');
     const args = [];
     const defaultConfig = path.join(os.homedir(), '.ssh', 'config');
     if (configFile && path.resolve(configFile) !== path.resolve(defaultConfig)) args.push('-F', configFile);
-    if (folder !== undefined) {
+    if (command !== undefined) {
+        if (typeof command !== 'string' || !command.trim() || /[\u0000-\u001f\u007f]/.test(command)) throw new Error('Invalid command');
+        // The command is quoted and run with eval, so its own syntax (a "#" comment, a trailing
+        // "&") cannot affect starting the interactive shell afterwards.
+        args.push('-t', alias, 'eval ' + quoteForPosixShell(command) + '; exec "$SHELL" -l');
+    } else if (folder !== undefined) {
         if (!isValidRemoteFolder(folder)) throw new Error('Invalid remote folder');
         // -t: the remote command gets an interactive terminal.
         args.push('-t', alias, 'cd ' + quoteForPosixShell(folder) + ' && exec "$SHELL" -l');

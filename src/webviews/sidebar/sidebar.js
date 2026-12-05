@@ -187,6 +187,7 @@
                 sshOrganizerKind: row.type,
                 sshOrganizerNode: row.id,
                 sshOrganizerHasLink: Boolean(row.link),
+                sshOrganizerHasCommands: Boolean(row.commands?.length),
                 preventDefaultContextMenuItems: true,
             }));
         }

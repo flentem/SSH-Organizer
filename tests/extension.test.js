@@ -742,3 +742,46 @@ test('dragging several selected hosts moves them together or groups them with th
         }
     });
 });
+
+test('saved commands: edited in a form, synchronized, run in a terminal from the menu or palette', async () => {
+    await withTempDir(async (directory) => {
+        const config = path.join(directory, 'config');
+        fs.writeFileSync(config, 'Host web\n    HostName web.example.com\nHost db\n    HostName db.example.com\n');
+        const client = openWindow(config);
+        const webRow = JSON.stringify(['host', 'web', '']);
+        try {
+            await client.submitForm('commands', webRow, [
+                { name: ' Restart PHP ', command: 'sudo systemctl restart php8.2-fpm' },
+                { name: '', command: '' },
+                { name: 'Errors', command: 'tail -f /var/log/nginx/error.log' },
+            ]);
+            assert.deepEqual(client.organizer().hosts.web.commands, [
+                { name: 'Restart PHP', command: 'sudo systemctl restart php8.2-fpm' },
+                { name: 'Errors', command: 'tail -f /var/log/nginx/error.log' },
+            ]);
+            assert.equal(client.app.localSnapshot().hosts.web.commands.length, 2);
+            await assert.rejects(client.submitForm('commands', webRow, [{ name: 'No command', command: '' }]), /name and a command/);
+            await assert.rejects(client.submitForm('commands', webRow, [{ name: 'x', command: 'a\nb' }]), /single lines/);
+
+            // From the sidebar menu: run by index.
+            await client.submitForm('runCommand', webRow, 1);
+            assert.equal(client.terminals[0].options.name, 'web: Errors');
+            assert.deepEqual(client.terminals[0].options.shellArgs.slice(-3), ['-t', 'web', `eval 'tail -f /var/log/nginx/error.log'; exec "$SHELL" -l`]);
+            await assert.rejects(client.submitForm('runCommand', webRow, 7), /no longer exists/);
+
+            // From the Command Palette: all commands of all hosts.
+            client.dialogs.quickPicks.push((items) => {
+                assert.deepEqual(items.map((item) => item.label), ['$(play) Restart PHP', '$(play) Errors']);
+                return items[0];
+            });
+            await client.run('runCommand');
+            assert.equal(client.terminals[1].options.name, 'web: Restart PHP');
+
+            // An empty list removes the commands.
+            await client.submitForm('commands', webRow, []);
+            assert.equal(client.organizer().hosts.web.commands, undefined);
+        } finally {
+            client.dispose();
+        }
+    });
+});
