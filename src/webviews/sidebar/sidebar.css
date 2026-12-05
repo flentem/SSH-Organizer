@@ -347,6 +347,18 @@ main {
     min-height: 80px;
 }
 
+/* Drag image when several hosts are dragged: "3 hosts". */
+.drag-count {
+    position: fixed;
+    top: -100px;
+    left: 0;
+    padding: 3px 9px;
+    border-radius: 10px;
+    background: var(--vscode-badge-background, #0078d4);
+    color: var(--vscode-badge-foreground, #fff);
+    font-size: 12px;
+}
+
 /* Row icon, with a green dot when a VS Code window is connected to the host. */
 .row-icon {
     position: relative;

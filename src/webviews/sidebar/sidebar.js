@@ -70,6 +70,7 @@
         list,
         tooltip: document.getElementById('dragTip'),
         postMessage,
+        selectionFor: (element) => (keyboard.isSelected(element) ? keyboard.selectedRows() : []),
         onDragFinished() {
             if (!redrawAfterDrag) return;
             redrawAfterDrag = false;

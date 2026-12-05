@@ -23,7 +23,7 @@ const MAX_SEARCH_LENGTH = 200;
  * @typedef {object} SidebarHandlers
  * @property {(action: string, node?: object) => Promise<unknown>} runAction run an `sshOrganizer.<action>` command
  * @property {(action: string, node: object | undefined, value: unknown) => Promise<void>} submitForm
- * @property {(alias: string, target: object | null) => Promise<string | undefined>} moveHost returns a created group id
+ * @property {(aliases: string[], target: object | null) => Promise<string | undefined>} moveHosts returns a created group id
  * @property {(action: string, nodes: object[], value: unknown) => Promise<void>} runBulk apply an action to several rows
  * @property {() => Promise<string | undefined>} pickIdentityFile let the user choose a private key file
  */
@@ -211,12 +211,15 @@ class SidebarViewProvider {
     }
 
     /**
-     * A host was dropped. `destinationGroup` (null = top level) moves it; `target` set to
-     * another host's row id creates a new group containing both hosts.
+     * Hosts were dropped. `host` is the dragged row; `hosts` lists all rows when several
+     * selected hosts were dragged. `destinationGroup` (null = top level) moves them; `target`
+     * set to another host's row id creates a new group containing all of them.
      */
     handleMove(message) {
-        const source = this.nodesById.get(message.host);
-        if (source?.type !== 'host') return;
+        const ids = Array.isArray(message.hosts) ? message.hosts : [message.host];
+        if (ids.length < 1 || ids.length > MAX_BULK_ROWS || !ids.includes(message.host)) return;
+        const sources = [...new Set(ids)].map((id) => (typeof id === 'string' ? this.nodesById.get(id) : undefined));
+        if (!sources.every((node) => node?.type === 'host')) return;
 
         let target;
         if (Object.hasOwn(message, 'destinationGroup')) {
@@ -227,13 +230,14 @@ class SidebarViewProvider {
             target = null;
         } else {
             const targetNode = this.nodesById.get(message.target);
+            if (targetNode?.type === 'host' && sources.some((node) => node.host === targetNode.host)) return;
             if (targetNode?.type === 'host') target = { type: 'host', host: targetNode.host };
             else if (targetNode?.type === 'group') target = { type: 'group', id: targetNode.id };
             else return;
         }
 
         Promise.resolve()
-            .then(() => this.handlers.moveHost(source.host, target))
+            .then(() => this.handlers.moveHosts(sources.map((node) => node.host), target))
             .then(
                 (createdGroupId) => {
                     if (createdGroupId) this.post({ type: 'revealGroup', key: nodeId({ type: 'group', id: createdGroupId }) });

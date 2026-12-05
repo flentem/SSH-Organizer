@@ -28,7 +28,7 @@ function createSidebar() {
     const sidebar = new SidebarViewProvider(createFakeVscode().vscode, app, {
         runAction: async (...args) => calls.push(['action', ...args]),
         submitForm: async (...args) => calls.push(['form', ...args]),
-        moveHost: async (...args) => {
+        moveHosts: async (...args) => {
             calls.push(['move', ...args]);
             return 'created-group';
         },
@@ -125,10 +125,18 @@ test('drag messages use real group ids and reveal newly created groups', async (
     await webview.receive({ type: 'move', host, target: rowId('host', 'other'), independent: false });
     await webview.receive({ type: 'move', host: rowId('group', 'g'), target: null });
     await settle();
+    // Several selected hosts: every row must be a host, the target cannot be one of them.
+    const other = rowId('host', 'other');
+    await webview.receive({ type: 'move', host, hosts: [host, other], target: null, destinationGroup: 'g' });
+    await webview.receive({ type: 'move', host, hosts: [host, rowId('group', 'g')], target: null, destinationGroup: null });
+    await webview.receive({ type: 'move', host, hosts: [host, other], target: other });
+    await webview.receive({ type: 'move', host, hosts: [other], target: null, destinationGroup: null });
+    await settle();
     assert.deepEqual(calls, [
-        ['move', 'example', { type: 'group', id: 'g' }],
-        ['move', 'example', null],
-        ['move', 'example', { type: 'host', host: 'other' }],
+        ['move', ['example'], { type: 'group', id: 'g' }],
+        ['move', ['example'], null],
+        ['move', ['example'], { type: 'host', host: 'other' }],
+        ['move', ['example', 'other'], { type: 'group', id: 'g' }],
     ]);
     assert.ok(webview.messages.some((m) => m.type === 'revealGroup' && m.key === rowId('group', 'created-group')));
 });

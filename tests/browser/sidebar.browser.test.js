@@ -496,6 +496,27 @@ test('sidebar Webview behaviour at 320px', { skip: skipReason }, async (t) => {
         assert.deepEqual(await messages(), []);
     });
 
+    await t.test('dragging a selected host drags the whole selection', async () => {
+        await sendRows([group('g', []), host('a'), host('b'), host('c')]);
+        await page.locator('.row.host', { hasText: 'a.org' }).click();
+        await page.locator('.row.host', { hasText: 'b.org' }).click({ modifiers: ['Control'] });
+        await clearMessages();
+        await startDrag('.row.host >> nth=1');
+        await hoverOver('.row.group');
+        assert.equal(await tipText(), 'Move 2 hosts into Group');
+        await finishDrag();
+        const move = (await messages()).find((m) => m.type === 'move');
+        assert.deepEqual(move, { type: 'move', host: 'b', hosts: ['a', 'b'], target: null, destinationGroup: 'g' });
+
+        // Dragging a host outside the selection drags only that host.
+        await clearMessages();
+        await startDrag('.row.host >> nth=2');
+        await hoverOver('.row.group');
+        assert.equal(await tipText(), 'Move into Group');
+        await finishDrag();
+        assert.equal((await messages()).find((m) => m.type === 'move').hosts, undefined);
+    });
+
     await t.test('double-click to connect can be turned off', async () => {
         const doubleClickHost = async () => {
             await clearMessages();

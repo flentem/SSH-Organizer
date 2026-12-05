@@ -7,6 +7,7 @@
 //   Hovering, even for a long time, never groups anything (no hover timers).
 // - Nothing changes the size or position of rows while dragging.
 // - A compact one-line tooltip states the exact outcome and stays inside the Webview.
+// - Dragging a host that is part of a multi-selection moves every selected host.
 (function (sidebar) {
     'use strict';
 
@@ -25,16 +26,26 @@
      * @param {HTMLElement} dependencies.tooltip
      * @param {(message: object) => void} dependencies.postMessage
      * @param {() => void} dependencies.onDragFinished called after every drag, e.g. to redraw
+     * @param {(element: HTMLElement) => object[]} dependencies.selectionFor the selected host rows
+     *   when `element` is part of a multi-selection, otherwise an empty list
      */
-    sidebar.createDragAndDrop = function createDragAndDrop({ state, list, tooltip, postMessage, onDragFinished }) {
-        /** Row id of the host being dragged, or null. */
+    sidebar.createDragAndDrop = function createDragAndDrop({ state, list, tooltip, postMessage, onDragFinished, selectionFor = () => [] }) {
+        /** Row id of the host the drag started on, or null. */
         let draggedId = null;
-        /** Row data of the host being dragged. */
+        /** Row data of the host the drag started on. */
         let draggedRow = null;
+        /** All dragged host rows: the selection, or just the dragged host. */
+        let draggedRows = [];
         let hoveredRow = null;
 
         const groups = () => state.settings.groups || [];
-        const sourceGroupId = () => draggedRow?.groupId || null;
+        const isDragged = (row) => draggedRows.some((dragged) => dragged.id === row.id);
+        /** The group all dragged hosts are in; undefined when they are in different groups. */
+        const sourceGroupId = () => {
+            const ids = new Set(draggedRows.map((row) => row.groupId || null));
+            return ids.size === 1 ? [...ids][0] : undefined;
+        };
+        const subject = () => (draggedRows.length > 1 ? draggedRows.length + ' hosts' : '');
 
         /** Group ids from the top level down to `groupId`, based on the real hierarchy. */
         function groupChain(groupId) {
@@ -56,14 +67,15 @@
         /** Can the dragged host be grouped with `row` through the folder-plus icon? */
         function canGroupWith(row) {
             return row.type === 'host'
-                && row.id !== draggedId
+                && !isDragged(row)
                 && state.settings.drag?.grouping !== false
                 && (!row.groupId || row.groupId !== sourceGroupId());
         }
 
         function describeDestination(groupId) {
             if (sourceGroupId() === groupId) return groupId ? 'Already in ' + groupName(groupId) : 'Already ungrouped';
-            return groupId ? 'Move into ' + groupName(groupId) : 'Ungroup — move to main list';
+            const what = subject() ? ' ' + subject() : '';
+            return groupId ? 'Move' + what + ' into ' + groupName(groupId) : 'Ungroup' + what + ' — move to main list';
         }
 
         function clearHover() {
@@ -80,6 +92,7 @@
             clearHover();
             draggedId = null;
             draggedRow = null;
+            draggedRows = [];
             document.body.classList.remove('dragging');
             for (const row of list.querySelectorAll('.group-eligible')) row.classList.remove('group-eligible');
             onDragFinished();
@@ -125,7 +138,7 @@
                     kind: 'create',
                     groupId: rowGroup,
                     level: depth,
-                    text: rowGroup ? 'Create subgroup in ' + groupName(rowGroup) : 'Create unnamed group',
+                    text: (rowGroup ? 'Create subgroup in ' + groupName(rowGroup) : 'Create unnamed group') + (subject() ? ' with ' + (draggedRows.length + 1) + ' hosts' : ''),
                 };
             }
 
@@ -177,8 +190,25 @@
             showTooltip(event, zone.text, tooltipKind);
         }
 
+        /** The move message; `hosts` lists every dragged host when there are several. */
+        function moveMessage(fields) {
+            const message = { type: 'move', host: draggedId, ...fields };
+            if (draggedRows.length > 1) message.hosts = draggedRows.map((row) => row.id);
+            return message;
+        }
+
         function postMove(destinationGroup) {
-            postMessage({ type: 'move', host: draggedId, target: null, destinationGroup });
+            postMessage(moveMessage({ target: null, destinationGroup }));
+        }
+
+        /** A drag image saying "3 hosts", removed once the browser has captured it. */
+        function setCountDragImage(event, count) {
+            const image = document.createElement('div');
+            image.className = 'drag-count';
+            image.textContent = count + ' hosts';
+            document.body.append(image);
+            event.dataTransfer.setDragImage(image, -8, -8);
+            setTimeout(() => image.remove(), 0);
         }
 
         /** Make a host row draggable. */
@@ -187,8 +217,11 @@
             element.ondragstart = (event) => {
                 draggedId = row.id;
                 draggedRow = row;
+                const selection = selectionFor(element).filter((selected) => selected.type === 'host');
+                draggedRows = selection.length > 1 ? selection : [row];
                 event.dataTransfer.effectAllowed = 'move';
                 event.dataTransfer.setData('text/plain', 'ssh-organizer');
+                if (draggedRows.length > 1) setCountDragImage(event, draggedRows.length);
                 // Mark grouping targets after the browser captured the drag image.
                 setTimeout(() => {
                     if (!draggedId) return;
@@ -220,7 +253,7 @@
                 event.stopPropagation();
                 const zone = resolveDropZone(event, element, row, depth);
                 if (zone.kind === 'create') {
-                    postMessage({ type: 'move', host: draggedId, target: row.id, independent: false });
+                    postMessage(moveMessage({ target: row.id, independent: false }));
                 } else if (zone.kind !== 'nochange') {
                     postMove(zone.groupId);
                 }
@@ -241,7 +274,7 @@
             if (!draggedId || !isEmptyArea(event.target)) return;
             clearHover();
             event.preventDefault();
-            const grouped = Boolean(sourceGroupId());
+            const grouped = sourceGroupId() !== null;
             event.dataTransfer.dropEffect = grouped ? 'move' : 'none';
             if (grouped) list.classList.add('drop-root');
             showTooltip(event, describeDestination(null), grouped ? 'move' : 'nochange');
@@ -252,7 +285,7 @@
         list.addEventListener('drop', (event) => {
             if (!draggedId || !isEmptyArea(event.target)) return;
             event.preventDefault();
-            if (sourceGroupId()) postMove(null);
+            if (sourceGroupId() !== null) postMove(null);
             finishDrag();
         });
 

@@ -69,7 +69,7 @@ function activate(context) {
     const sidebar = new SidebarViewProvider(vscode, app, {
         runAction: (action, node) => executeCommand(vscode, action, node),
         submitForm: (action, node, value) => formHandlers[action](node, value),
-        moveHost: (alias, target) => moveHostByDrag(app, alias, target),
+        moveHosts: (aliases, target) => moveHostsByDrag(app, aliases, target),
         runBulk: createBulkActionHandler(vscode, app, hosts),
         pickIdentityFile: () => pickIdentityFile(),
     });
@@ -137,15 +137,25 @@ function activate(context) {
 }
 
 /**
- * Apply a drop from the sidebar.
+ * Apply a drop of one or more hosts from the sidebar. Dropping on another host's
+ * folder-plus icon puts all of them in one new group with that host.
+ * @param {string[]} aliases
  * @returns {Promise<string | undefined>} id of a newly created group to reveal
  */
-async function moveHostByDrag(app, alias, target) {
-    if (!app.hasHost(alias)) return undefined;
+async function moveHostsByDrag(app, aliases, target) {
+    if (!aliases.length || !aliases.every((alias) => app.hasHost(alias))) return undefined;
     const dragSettings = app.store.readDragSettings();
-    if (target?.type === 'host' && (!app.hasHost(target.host) || !dragSettings.grouping)) return undefined;
+    if (target?.type === 'host' && (!app.hasHost(target.host) || !dragSettings.grouping || aliases.includes(target.host))) return undefined;
     if (target?.type === 'group' && !app.store.readOrganizer().groups.some((group) => group.id === target.id)) return undefined;
-    const createdGroup = await app.updateOrganizer((organizer) => moveHost(organizer, alias, target, crypto.randomUUID, dragSettings.dissolve));
+    const createdGroup = await app.updateOrganizer((organizer) => {
+        const [first, ...others] = aliases;
+        const created = moveHost(organizer, first, target, crypto.randomUUID, dragSettings.dissolve);
+        // The other hosts follow the first one: into the new group, or wherever it went.
+        const firstGroup = organizer.hosts[first]?.group || null;
+        const destination = firstGroup ? { type: 'group', id: firstGroup } : null;
+        for (const alias of others) moveHost(organizer, alias, destination, crypto.randomUUID, dragSettings.dissolve);
+        return created;
+    });
     return app.store.readPreferences().expandGroups ? createdGroup || undefined : undefined;
 }
 

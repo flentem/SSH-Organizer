@@ -717,3 +717,28 @@ test('hosts with a window open elsewhere get a dot, and connecting switches to t
         local.dispose();
     }
 });
+
+test('dragging several selected hosts moves them together or groups them with the target', async () => {
+    await withTempDir(async (directory) => {
+        const config = path.join(directory, 'config');
+        fs.writeFileSync(config, ['a', 'b', 'c', 'd'].map((alias) => `Host ${alias}\n    HostName ${alias}.example\n`).join(''));
+        const client = openWindow(config);
+        const row = (alias) => JSON.stringify(['host', alias, '']);
+        try {
+            await client.app.updateOrganizer((organizer) => organizer.groups.push({ id: 'g', name: 'Group' }));
+            await client.sidebar.receive({ type: 'move', host: row('a'), hosts: [row('a'), row('b')], target: null, destinationGroup: 'g' });
+            await client.waitFor(() => client.organizer().hosts.b?.group === 'g', 'moved');
+            assert.equal(client.organizer().hosts.a.group, 'g');
+
+            // Folder-plus on host d: one new group with a, b and d.
+            await client.sidebar.receive({ type: 'move', host: row('a'), hosts: [row('a'), row('b')], target: row('d'), independent: false });
+            await client.waitFor(() => client.organizer().hosts.d?.group, 'grouped');
+            const { hosts } = client.organizer();
+            assert.equal(hosts.a.group, hosts.d.group);
+            assert.equal(hosts.b.group, hosts.d.group);
+            assert.notEqual(hosts.d.group, 'g');
+        } finally {
+            client.dispose();
+        }
+    });
+});
