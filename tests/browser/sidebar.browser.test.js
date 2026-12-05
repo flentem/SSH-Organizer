@@ -309,6 +309,39 @@ test('sidebar Webview behaviour at 320px', { skip: skipReason }, async (t) => {
         await emit(page, { type: 'formResult', ok: true });
     });
 
+    await t.test('host forms: key file with Browse, jump host with suggestions', async () => {
+        await sendRows([{ ...host('web'), sshOptions: { identityFile: '~/.ssh/web', proxyJump: 'bastion', multipleIdentityFiles: true } }, host('bastion')]);
+
+        // A new host: the section starts closed; Browse asks the extension for a file.
+        await page.locator('#newHost').click();
+        assert.equal(await page.locator('.formbox details').evaluate((details) => details.open), false);
+        await page.getByText('Key file and jump host').click();
+        await clearMessages();
+        await page.getByRole('button', { name: 'Browse…' }).click();
+        assert.deepEqual(await messages(), [{ type: 'pickIdentityFile' }]);
+        await emit(page, { type: 'identityFile', path: '~/.ssh/picked' });
+        assert.equal(await page.getByText('SSH key file (optional)').locator('input').inputValue(), '~/.ssh/picked');
+        assert.deepEqual(await page.locator('#known-hosts option').evaluateAll((options) => options.map((option) => option.value)), ['bastion', 'web']);
+        await page.getByText('Jump host (optional)').locator('input').fill('bastion');
+        await page.getByText('Connection name / SSH alias', { exact: true }).locator('input').fill('new-one');
+        await page.getByText('Hostname or IP address', { exact: true }).locator('input').fill('new.example.org');
+        await clearMessages();
+        await page.getByRole('button', { name: 'Add host', exact: true }).click();
+        const sent = (await messages()).find((m) => m.type === 'form');
+        assert.equal(sent.value.identityFile, '~/.ssh/picked');
+        assert.equal(sent.value.proxyJump, 'bastion');
+        await emit(page, { type: 'formResult', ok: true });
+
+        // Editing: existing values are filled in and the section is open.
+        await page.locator('.row.host', { hasText: 'web.org' }).click({ button: 'right' });
+        await page.getByRole('button', { name: 'Edit SSH connection' }).click();
+        assert.equal(await page.locator('.formbox details').evaluate((details) => details.open), true);
+        assert.equal(await page.getByText('SSH key file (optional)').locator('input').inputValue(), '~/.ssh/web');
+        assert.equal(await page.getByText('Jump host (optional)').locator('input').inputValue(), 'bastion');
+        assert.equal(await page.getByText('This host has several key files').count(), 1);
+        await page.getByRole('button', { name: 'Cancel' }).click();
+    });
+
     await t.test('typing selects matching rows, like a file explorer', async () => {
         const folder = { id: 'f', key: 'f', type: 'folder', label: '/srv/shop.example.com', children: [] };
         const web = { ...host('web-01', 'acme'), children: [folder] };

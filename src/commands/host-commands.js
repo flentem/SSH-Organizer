@@ -1,11 +1,12 @@
 'use strict';
 // Creating, editing, duplicating and deleting SSH hosts.
 // These are the only commands that modify the user's SSH configuration. They never write
-// passwords, keys or any directive other than Host, HostName, User and Port.
+// passwords or keys, and no directive other than Host, HostName, User, Port, IdentityFile
+// (the path of a key file) and ProxyJump. The last two stay local and are never synchronized.
 const fs = require('fs');
 const grouping = require('../organization/grouping');
 const { validateSnapshot } = require('../organization/snapshot');
-const { isValidHostAlias } = require('../ssh/hosts');
+const { isValidHostAlias, normalizeHostOptions } = require('../ssh/hosts');
 const { addHostBlocks, findStandaloneHostBlock, changeHostBlock } = require('../ssh/config-writer');
 const { isPlainObject, trimmedString } = require('../utils/validation');
 const { registerCommand, executeCommand, confirmModal } = require('./command-helpers');
@@ -24,7 +25,8 @@ function createHostService(app) {
 
     /**
      * Add a new Host block to the SSH configuration and organize it.
-     * @param {{ alias: string, hostname: string, user?: string, port: number, group?: string | null, folder?: string }} value
+     * @param {{ alias: string, hostname: string, user?: string, port: number, group?: string | null, folder?: string,
+     *   identityFile?: string, proxyJump?: string }} value
      */
     async function createHost(value) {
         if (!isPlainObject(value)) throw new Error('Enter SSH connection details');
@@ -43,6 +45,7 @@ function createHostService(app) {
         const organizer = app.store.readOrganizer();
         if (group !== null && !organizer.groups.some((candidate) => candidate.id === group)) throw new Error('Unknown group');
 
+        const options = normalizeHostOptions(value);
         const metadata = { group, ...(folder ? { folders: [folder] } : {}) };
         const target = { hostname, ...(user ? { user } : {}), port: value.port };
         const validated = validateSnapshot({ groups: organizer.groups, hosts: { [alias]: metadata }, targets: { [alias]: target } });
@@ -56,21 +59,34 @@ function createHostService(app) {
             throw new Error('Resolve SSH configuration read warnings before adding a host: ' + app.sshConfig.warnings.join('; '));
         }
 
-        addHostBlocks(configFile, validated.targets, app.sshConfig.aliases);
+        addHostBlocks(configFile, validated.targets, app.sshConfig.aliases, { [alias]: options });
         await app.store.updateOrganizer((current) => {
             current.hosts[alias] = validated.hosts[alias];
         });
         afterSshConfigChange();
     }
 
-    /** Change HostName, User and Port of an existing standalone Host block. */
+    /**
+     * Change HostName, User and Port of an existing standalone Host block. The key file and
+     * jump host are only rewritten when they differ from what the configuration has now, so
+     * untouched fields never change (for example a block with several IdentityFile lines).
+     */
     async function editHost(node, value) {
         app.sync.assertIdle(SYNC_RUNNING);
         const alias = node?.host;
+        app.sshConfig.reload();
         if (!alias || !app.sshConfig.hasAlias(alias)) throw new Error('Import the host locally before editing');
         const user = trimmedString(value?.user);
         const target = { hostname: trimmedString(value?.hostname), ...(user ? { user } : {}), port: value?.port };
-        changeHostBlock(app.sshConfig.configFile(), alias, target);
+        const requested = normalizeHostOptions(value);
+        const current = app.sshConfig.options[alias] || {};
+        const changes = {};
+        for (const key of ['identityFile', 'proxyJump']) {
+            if (typeof value?.[key] === 'string' && (requested[key] || undefined) !== (current[key] || undefined)) {
+                changes[key] = requested[key] || null;
+            }
+        }
+        changeHostBlock(app.sshConfig.configFile(), alias, target, changes);
         // The local SSH configuration is now the source of truth for this host.
         await app.store.forgetRemoteTarget(alias);
         afterSshConfigChange();

@@ -10,6 +10,8 @@
 //   commands/               VS Code commands, grouped by area
 const vscode = require('vscode');
 const crypto = require('crypto');
+const os = require('os');
+const path = require('path');
 const { OrganizerApp } = require('./app');
 const { moveHost } = require('./organization/grouping');
 const { createSyncEngine } = require('./sync/engine');
@@ -25,7 +27,7 @@ const { registerNativeMenuCommands } = require('./commands/native-menu-commands'
 const { registerCopyCommands } = require('./commands/copy-commands');
 const { registerQuickConnect } = require('./commands/quick-connect');
 const { createBulkActionHandler } = require('./commands/bulk-actions');
-const { hostAliasFromRemoteUri } = require('./ssh/hosts');
+const { hostAliasFromRemoteUri, isValidIdentityFile } = require('./ssh/hosts');
 const { version } = require('../package.json');
 
 /** @param {import('vscode').ExtensionContext} context */
@@ -64,6 +66,7 @@ function activate(context) {
         submitForm: (action, node, value) => formHandlers[action](node, value),
         moveHost: (alias, target) => moveHostByDrag(app, alias, target),
         runBulk: createBulkActionHandler(vscode, app, hosts),
+        pickIdentityFile: () => pickIdentityFile(),
     });
 
     const settingsPanel = new SettingsPanel(vscode, {
@@ -135,6 +138,28 @@ async function moveHostByDrag(app, alias, target) {
     if (target?.type === 'group' && !app.store.readOrganizer().groups.some((group) => group.id === target.id)) return undefined;
     const createdGroup = await app.updateOrganizer((organizer) => moveHost(organizer, alias, target, crypto.randomUUID, dragSettings.dissolve));
     return app.store.readPreferences().expandGroups ? createdGroup || undefined : undefined;
+}
+
+/**
+ * Let the user choose a private key file for the host form. Paths inside the home folder
+ * are written as `~/...` so the configuration stays readable and portable.
+ * @returns {Promise<string | undefined>}
+ */
+async function pickIdentityFile() {
+    const home = os.homedir();
+    const chosen = await vscode.window.showOpenDialog({
+        title: 'Choose the private key file',
+        openLabel: 'Use key file',
+        canSelectMany: false,
+        defaultUri: vscode.Uri.file(path.join(home, '.ssh')),
+    });
+    const file = chosen?.[0]?.fsPath;
+    if (!file) return undefined;
+    if (file.endsWith('.pub')) throw new Error('Choose the private key, not the .pub file');
+    const inHome = file.startsWith(home + path.sep);
+    const value = inHome ? '~/' + file.slice(home.length + 1).split(path.sep).join('/') : file;
+    if (!isValidIdentityFile(value)) throw new Error('This file path cannot be used in the SSH configuration');
+    return value;
 }
 
 /** Save synchronization settings, then synchronize once so problems surface immediately. */

@@ -48,6 +48,46 @@ function normalizeConnectionTarget(target) {
 }
 
 /**
+ * A private key file for `IdentityFile`: an absolute path or one starting with `~/`.
+ * Spaces are allowed (the value is quoted when written); quotes and options are not.
+ */
+function isValidIdentityFile(file) {
+    return isSafeText(file, 1024)
+        && file.trim() === file && file !== ''
+        && !file.includes('"')
+        && (file.startsWith('/') || /^~[\\/]/.test(file) || /^[a-zA-Z]:[\\/]/.test(file));
+}
+
+const JUMP_HOST_PATTERN = /^(?:[a-zA-Z0-9_.-]+@)?(?:[a-zA-Z0-9_.-]+|\[[0-9a-fA-F:.]+\])(?::\d{1,5})?$/;
+
+/** A `ProxyJump` value: `none`, or up to 10 comma-separated `[user@]host[:port]` hops. */
+function isValidProxyJump(value) {
+    if (!isSafeText(value, 1024) || value === '') return false;
+    if (value === 'none') return true;
+    const hops = value.split(',');
+    return hops.length <= 10 && hops.every((hop) => JUMP_HOST_PATTERN.test(hop) && !hop.startsWith('-'));
+}
+
+/**
+ * Validate `{ identityFile?, proxyJump? }` from a form. Empty strings mean "none".
+ * @returns {{ identityFile?: string, proxyJump?: string }}
+ */
+function normalizeHostOptions(options = {}) {
+    const result = {};
+    const identityFile = typeof options.identityFile === 'string' ? options.identityFile.trim() : '';
+    const proxyJump = typeof options.proxyJump === 'string' ? options.proxyJump.trim() : '';
+    if (identityFile) {
+        if (!isValidIdentityFile(identityFile)) throw new Error('Enter the full path of the key file, for example ~/.ssh/id_ed25519');
+        result.identityFile = identityFile;
+    }
+    if (proxyJump) {
+        if (!isValidProxyJump(proxyJump)) throw new Error('Enter the jump host as an SSH alias or user@host:port');
+        result.proxyJump = proxyJump;
+    }
+    return result;
+}
+
+/**
  * Remote - SSH may encode an authority as hex JSON (`7b22686f73744e616d65...`).
  * Returns the plain alias for such authorities and the input unchanged otherwise.
  * @param {string} authorityHost the part after `ssh-remote+`
@@ -86,6 +126,9 @@ module.exports = {
     isValidUser,
     isValidPort,
     normalizeConnectionTarget,
+    isValidIdentityFile,
+    isValidProxyJump,
+    normalizeHostOptions,
     decodeRemoteAuthorityHost,
     hostAliasFromRemoteUri,
 };

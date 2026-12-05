@@ -27,6 +27,12 @@ function nodeId(node) {
  * @property {Record<string, object>} remoteTargets connection details received through synchronization
  */
 
+/** Key file and jump host for the edit form, without internal bookkeeping. */
+function pickSshOptions(options) {
+    if (!options) return {};
+    return { identityFile: options.identityFile, proxyJump: options.proxyJump, multipleIdentityFiles: options.identityFileCount > 1 };
+}
+
 /**
  * Resolve the icon color of a node: its own color first, then (for folders) the host color,
  * then, if enabled, the nearest colored ancestor group.
@@ -153,6 +159,7 @@ function buildSidebarRows({ organizer, catalog, filter, preferences, recentHosts
             note: isHost ? metadata.note : undefined,
             link: isHost ? metadata.link : undefined,
             target: isHost ? (catalog.localTargets[node.host] || catalog.remoteTargets[node.host] || {}) : undefined,
+            sshOptions: isHost ? pickSshOptions(catalog.localOptions?.[node.host]) : undefined,
             missing: isHost && !catalog.localAliases.has(node.host) && Boolean(catalog.remoteTargets[node.host]),
             color: resolveColor(organizer, node, preferences.inheritColors),
             groupId,

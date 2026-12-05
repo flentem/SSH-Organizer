@@ -30,13 +30,35 @@
      * @param {{ settings: object }} dependencies.state
      * @param {() => void} dependencies.closeMenus
      * @param {(action: string, node: object | undefined, value: unknown) => void} dependencies.postForm
+     * @param {() => void} dependencies.requestIdentityFile ask the extension for a file picker
      */
-    sidebar.createForms = function createForms({ state, closeMenus, postForm }) {
+    sidebar.createForms = function createForms({ state, closeMenus, postForm, requestIdentityFile }) {
         let container = null;
+        /** The key file field of the open form, filled in by the file picker. */
+        let identityFileInput = null;
 
         function dismiss() {
             container?.remove();
             container = null;
+            identityFileInput = null;
+        }
+
+        /** Put the path chosen in the extension's file picker into the open form. */
+        function setIdentityFile(path) {
+            if (identityFileInput && typeof path === 'string') identityFileInput.value = path;
+        }
+
+        /** Every SSH alias in the list, for the jump host suggestions. */
+        function knownAliases() {
+            const aliases = new Set();
+            const visit = (rows) => {
+                for (const row of rows) {
+                    if (row.alias) aliases.add(row.alias);
+                    visit(row.children || []);
+                }
+            };
+            visit(state.rows || []);
+            return [...aliases].sort();
         }
 
         function isOpen() {
@@ -62,14 +84,47 @@
          * @returns {() => unknown} reads the value to submit
          */
         function buildFields(form, action, node) {
-            function addField(label, value, type = 'text') {
+            function addField(label, value, type = 'text', parent = form) {
                 const wrapper = createElement('label', '', label);
                 const input = createElement('input');
                 input.type = type;
                 input.value = value ?? '';
                 wrapper.append(input);
-                form.append(wrapper);
+                parent.append(wrapper);
                 return input;
+            }
+
+            /** Collapsible key file and jump host fields; written to the local SSH config only. */
+            function addSshOptionFields(options = {}) {
+                const details = createElement('details', 'advanced');
+                details.append(createElement('summary', '', 'Key file and jump host'));
+                details.open = Boolean(options.identityFile || options.proxyJump);
+                form.append(details);
+
+                const identityFile = addField('SSH key file (optional)', options.identityFile, 'text', details);
+                identityFile.placeholder = '~/.ssh/id_ed25519';
+                const browse = createElement('button', 'browse', 'Browse…');
+                browse.type = 'button';
+                browse.onclick = () => requestIdentityFile();
+                identityFile.parentElement.append(browse);
+                identityFileInput = identityFile;
+                if (options.multipleIdentityFiles) {
+                    details.append(createElement('p', 'hint', 'This host has several key files. They stay as they are unless you change this field.'));
+                }
+
+                const proxyJump = addField('Jump host (optional)', options.proxyJump, 'text', details);
+                proxyJump.placeholder = 'bastion or deploy@jump.example.com';
+                const suggestions = createElement('datalist');
+                suggestions.id = 'known-hosts';
+                for (const alias of knownAliases()) {
+                    const option = createElement('option');
+                    option.value = alias;
+                    suggestions.append(option);
+                }
+                proxyJump.setAttribute('list', suggestions.id);
+                details.append(suggestions,
+                    createElement('p', 'hint', 'Stored in the SSH configuration of this computer only; not synchronized.'));
+                return () => ({ identityFile: identityFile.value, proxyJump: proxyJump.value });
             }
 
             function addPortField(value) {
@@ -97,6 +152,7 @@
                 form.append(groupLabel);
                 const folder = addField('Remote folder (optional)', '');
                 folder.placeholder = '/var/www/example.com';
+                const readOptions = addSshOptionFields();
                 return () => ({
                     alias: alias.value,
                     hostname: hostname.value,
@@ -104,6 +160,7 @@
                     port: Number(port.value),
                     group: group.value || null,
                     folder: folder.value,
+                    ...readOptions(),
                 });
             }
 
@@ -117,10 +174,11 @@
                 hostname.required = true;
                 const user = addField('SSH username (optional)', target.user || '');
                 const port = addPortField(target.port || 22);
+                const readOptions = addSshOptionFields(node.sshOptions);
                 form.append(createElement('p', 'hint', isEdit
-                    ? 'Other SSH directives and authentication settings are preserved.'
-                    : 'Copies basic connection details and organizer metadata. Configure SSH authentication separately.'));
-                return () => ({ alias: alias.value, hostname: hostname.value, user: user.value, port: Number(port.value) });
+                    ? 'Other SSH directives are preserved.'
+                    : 'Copies the connection details, key file, jump host and organizer metadata.'));
+                return () => ({ alias: alias.value, hostname: hostname.value, user: user.value, port: Number(port.value), ...readOptions() });
             }
 
             if (action === 'notes') {
@@ -213,6 +271,6 @@
             return true;
         }
 
-        return { open, dismiss, isOpen, showResult };
+        return { open, dismiss, isOpen, showResult, setIdentityFile };
     };
 })(window.SshOrganizerSidebar = window.SshOrganizerSidebar || {});

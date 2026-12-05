@@ -42,16 +42,18 @@ SSH Organizer works with the SSH configuration you already have. Connections sti
 
 ### Adding a host
 
-Click **Add SSH host** at the top of the sidebar and fill in a name, address, and optionally a username, port, group and folder. SSH Organizer adds a simple entry to your SSH configuration, for example:
+Click **Add SSH host** at the top of the sidebar and fill in a name, address, and optionally a username, port, group and folder. Under **Key file and jump host** you can also pick the SSH key to use and a jump host (bastion) to connect through. SSH Organizer adds an entry to your SSH configuration, for example:
 
 ```ssh-config
 Host web-01
     HostName web-01.example.com
     User deploy
     Port 2222
+    IdentityFile ~/.ssh/id_ed25519
+    ProxyJump bastion
 ```
 
-Existing hosts are never overwritten. For SSH keys, jump hosts and other advanced options, edit your SSH configuration as usual: **SSH Organizer: Open SSH Configuration**.
+Existing hosts are never overwritten, and editing a host only changes the fields you changed. The key file and jump host stay in this computer's SSH configuration and are not synchronized; SSH Organizer only stores the path to your key, never the key itself. For other advanced options, edit your SSH configuration as usual: **SSH Organizer: Open SSH Configuration**.
 
 ## Sync between computers
 

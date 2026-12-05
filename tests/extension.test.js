@@ -528,3 +528,42 @@ test('notes and links: saved by form, searchable, synchronized, and links open i
         }
     });
 });
+
+test('host forms set key file and jump host locally; they are never synchronized', async () => {
+    await withTempDir(async (directory) => {
+        const config = path.join(directory, 'config');
+        fs.writeFileSync(config, 'Host bastion\n    HostName jump.example.com\n');
+        const client = openWindow(config);
+        const webRow = JSON.stringify(['host', 'web', '']);
+        const rowOf = (alias) => client.sidebar.messages.filter((m) => m.type === 'data').at(-1).rows.find((row) => row.alias === alias);
+        try {
+            await client.submitForm('newHost', undefined, {
+                alias: 'web', hostname: 'web.example.com', user: 'deploy', port: 22, group: null, folder: '',
+                identityFile: '~/.ssh/id_ed25519', proxyJump: 'bastion',
+            });
+            assert.match(fs.readFileSync(config, 'utf8'), /Host web\n    HostName web\.example\.com\n    User deploy\n    Port 22\n    IdentityFile ~\/\.ssh\/id_ed25519\n    ProxyJump bastion\n/);
+            assert.deepEqual(rowOf('web').sshOptions, { identityFile: '~/.ssh/id_ed25519', proxyJump: 'bastion', multipleIdentityFiles: false });
+            const snapshot = JSON.stringify(client.app.localSnapshot());
+            assert.ok(!snapshot.includes('id_ed25519') && !snapshot.includes('ProxyJump') && !snapshot.includes('proxyJump'));
+
+            // Editing with unchanged values leaves the lines alone; clearing removes them.
+            await client.submitForm('editHost', webRow, { hostname: 'web2.example.com', user: 'deploy', port: 22, identityFile: '~/.ssh/id_ed25519', proxyJump: '' });
+            const edited = fs.readFileSync(config, 'utf8');
+            assert.match(edited, /HostName web2\.example\.com/);
+            assert.match(edited, /IdentityFile ~\/\.ssh\/id_ed25519/);
+            assert.doesNotMatch(edited, /ProxyJump/);
+            await assert.rejects(client.submitForm('editHost', webRow, { hostname: 'web2.example.com', port: 22, identityFile: 'id_rsa', proxyJump: '' }), /full path/);
+
+            // Browse… asks the extension for a file picker.
+            client.dialogs.openDialogs.push([{ fsPath: path.join(os.homedir(), '.ssh', 'work key') }]);
+            await client.sidebar.receive({ type: 'pickIdentityFile' });
+            await client.waitFor(() => client.sidebar.messages.some((m) => m.type === 'identityFile'), 'picked file');
+            assert.equal(client.sidebar.messages.find((m) => m.type === 'identityFile').path, '~/.ssh/work key');
+            client.dialogs.openDialogs.push([{ fsPath: path.join(os.homedir(), '.ssh', 'id_ed25519.pub') }]);
+            await client.sidebar.receive({ type: 'pickIdentityFile' });
+            await client.waitFor(() => client.sidebar.messages.some((m) => m.type === 'formResult' && /not the \.pub/.test(m.error || '')), 'pub refused');
+        } finally {
+            client.dispose();
+        }
+    });
+});

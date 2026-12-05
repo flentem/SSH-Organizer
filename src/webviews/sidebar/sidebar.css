@@ -326,6 +326,22 @@ main {
     margin-left: auto;
 }
 
+/* "Key file and jump host" section of the host forms. */
+.formbox details {
+    margin-top: 14px;
+}
+
+.formbox summary {
+    cursor: pointer;
+    color: var(--vscode-descriptionForeground);
+}
+
+.formbox .browse {
+    margin-top: 5px;
+    padding: 3px 8px;
+    border: 1px solid var(--vscode-input-border, #8884);
+}
+
 .formbox textarea {
     resize: vertical;
     min-height: 80px;

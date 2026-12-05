@@ -9,10 +9,29 @@
 //   because editing them could silently change unrelated connections.
 const fs = require('fs');
 const path = require('path');
-const { isValidHostAlias, normalizeConnectionTarget } = require('./hosts');
+const { isValidHostAlias, normalizeConnectionTarget, isValidIdentityFile, isValidProxyJump } = require('./hosts');
 const { MAX_TEXT_FILE_BYTES, writeBackup, replaceFileAtomically } = require('../utils/files');
 
 const DEFAULT_FILE_MODE = 0o600;
+
+/** Quote a value containing spaces or `#`; validation already excludes double quotes. */
+function quoteValue(value) {
+    return /[\s#]/.test(value) ? `"${value}"` : value;
+}
+
+/** The indented IdentityFile and ProxyJump lines for the given (validated) options. */
+function formatOptionDirectives(options, newline) {
+    const lines = [];
+    if (options.identityFile) {
+        if (!isValidIdentityFile(options.identityFile)) throw new Error('Invalid key file path');
+        lines.push(`    IdentityFile ${quoteValue(options.identityFile)}`);
+    }
+    if (options.proxyJump) {
+        if (!isValidProxyJump(options.proxyJump)) throw new Error('Invalid jump host');
+        lines.push(`    ProxyJump ${options.proxyJump}`);
+    }
+    return lines.map((line) => line + newline);
+}
 
 /** The indented HostName, User and Port lines of a block, each ending with `newline`. */
 function formatManagedDirectives(target, newline) {
@@ -23,8 +42,8 @@ function formatManagedDirectives(target, newline) {
 }
 
 /** Format one Host block. `newline` keeps the file's existing line endings. */
-function formatHostBlock(alias, target, newline = '\n') {
-    return [`Host ${alias}${newline}`, ...formatManagedDirectives(target, newline)].join('');
+function formatHostBlock(alias, target, newline = '\n', options = {}) {
+    return [`Host ${alias}${newline}`, ...formatManagedDirectives(target, newline), ...formatOptionDirectives(options, newline)].join('');
 }
 
 /**
@@ -65,9 +84,10 @@ function readEditableConfig(file) {
  * @param {string} configFile
  * @param {Record<string, object>} targets alias -> { hostname, user?, port? }
  * @param {string[]} existingAliases aliases that must never be overwritten
+ * @param {Record<string, { identityFile?: string, proxyJump?: string }>} [optionsByAlias] key file and jump host
  * @returns {number} the number of blocks added
  */
-function addHostBlocks(configFile, targets, existingAliases) {
+function addHostBlocks(configFile, targets, existingAliases, optionsByAlias = {}) {
     const missing = Object.entries(targets).filter(([alias]) => !existingAliases.includes(alias));
     if (!missing.length) return 0;
     for (const [alias] of missing) {
@@ -79,7 +99,7 @@ function addHostBlocks(configFile, targets, existingAliases) {
     const original = existing?.contents ?? '';
     const newline = original.includes('\r\n') ? '\r\n' : '\n';
 
-    const blocks = missing.map(([alias, target]) => formatHostBlock(alias, normalizeConnectionTarget(target), newline));
+    const blocks = missing.map(([alias, target]) => formatHostBlock(alias, normalizeConnectionTarget(target), newline, optionsByAlias[alias]));
     let updated = blocks.join(newline);
     if (startsWithGlobalDirectives(original)) updated += newline + 'Host *' + newline;
     else if (original) updated += newline;
@@ -140,14 +160,16 @@ function findStandaloneHostBlock(configFile, alias) {
 
 /**
  * Replace the HostName, User and Port of a standalone Host block, or remove the block.
- * All other directives in the block (IdentityFile, ProxyJump, comments, ...) are kept.
+ * IdentityFile and ProxyJump are replaced only when `options` contains them (a string sets
+ * the value, null removes it). All other directives and comments in the block are kept.
  *
  * @param {string} configFile
  * @param {string} alias
  * @param {{ hostname: string, user?: string, port?: number } | null} target null removes the block
+ * @param {{ identityFile?: string | null, proxyJump?: string | null }} [options]
  * @returns {string} path of the backup of the previous file
  */
-function changeHostBlock(configFile, alias, target) {
+function changeHostBlock(configFile, alias, target, options = {}) {
     const block = findStandaloneHostBlock(configFile, alias);
     const newline = block.contents.includes('\r\n') ? '\r\n' : '\n';
 
@@ -155,10 +177,13 @@ function changeHostBlock(configFile, alias, target) {
     if (target !== null) {
         const normalized = normalizeConnectionTarget(target);
         const header = block.lines[block.start].replace(/\r?\n$/, '') + newline;
-        const otherDirectives = block.lines
-            .slice(block.start + 1, block.end)
-            .filter((line) => !/^\s*(HostName|User|Port)(?:\s*=\s*|\s+)/i.test(line));
-        replacement = [header, ...formatManagedDirectives(normalized, newline), ...otherDirectives];
+        const managed = ['HostName', 'User', 'Port'];
+        if (options.identityFile !== undefined) managed.push('IdentityFile');
+        if (options.proxyJump !== undefined) managed.push('ProxyJump');
+        const managedLine = new RegExp('^\\s*(' + managed.join('|') + ')(?:\\s*=\\s*|\\s+)', 'i');
+        const otherDirectives = block.lines.slice(block.start + 1, block.end).filter((line) => !managedLine.test(line));
+        const optionLines = formatOptionDirectives({ identityFile: options.identityFile || undefined, proxyJump: options.proxyJump || undefined }, newline);
+        replacement = [header, ...formatManagedDirectives(normalized, newline), ...optionLines, ...otherDirectives];
     }
 
     const updated = [

@@ -11,6 +11,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - **Quick Connect** (`Ctrl+Alt+S`, on macOS `Ctrl+Cmd+S`): a searchable list of all hosts and saved folders, with recent hosts on top. Search by name, alias, hostname, group or folder. Enter connects; buttons open a host in a new window or a terminal.
 - **Multi-select:** Ctrl/Cmd+click, Shift+click, Shift+arrow keys and Ctrl/Cmd+A select several rows. The context menu then offers only the actions that work for every selected row, for example moving, coloring or deleting several hosts at once. Destructive actions ask once for the whole selection.
 - **Notes and links per host:** add a note (for example the customer contact or what runs on the server) and a web link (for example its admin panel). Notes show in the host's tooltip and are searchable; **Open link** opens the link in your browser. Both are synchronized, encrypted. Computers that still run an older version ignore them and drop them when they publish, so update all your computers.
+- **Key file and jump host** in the add, edit and duplicate host forms. Pick the SSH key with **Browse…**, and choose a jump host from your existing hosts. Both are written to this computer's SSH configuration only and are never synchronized. Editing a host only changes these lines when you change them.
 
 ## [0.1.1] - 2026-12-05
 

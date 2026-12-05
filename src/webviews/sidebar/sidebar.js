@@ -4,7 +4,7 @@
 //   { type: 'ready' } | { type: 'search', q } | { type: 'action', action, id? }
 //   { type: 'form', action, id?, value } | { type: 'move', host, target, destinationGroup?, independent? }
 // Messages from the extension host:
-//   data, revealGroup, formResult, openForm, refreshResult, newHost, query, focus
+//   data, revealGroup, formResult, openForm, refreshResult, newHost, identityFile, query, focus
 (function (sidebar) {
     'use strict';
 
@@ -59,7 +59,12 @@
         postAction,
         postForm,
     });
-    forms = sidebar.createForms({ state, closeMenus: menus.close, postForm });
+    forms = sidebar.createForms({
+        state,
+        closeMenus: menus.close,
+        postForm,
+        requestIdentityFile: () => postMessage({ type: 'pickIdentityFile' }),
+    });
     const dragAndDrop = sidebar.createDragAndDrop({
         state,
         list,
@@ -364,6 +369,7 @@
         },
         refreshResult: finishRefreshAnimation,
         newHost: () => forms.open('newHost'),
+        identityFile: (message) => forms.setIdentityFile(message.path),
         query(message) {
             searchInput.value = message.q;
             persistViewState();

@@ -51,6 +51,7 @@ class OrganizerApp {
             organizedHosts: this.store.readOrganizer().hosts,
             remoteTargets: this.store.readRemoteTargets(),
             localTargets: this.sshConfig.targets,
+            localOptions: this.sshConfig.options,
         });
     }
 

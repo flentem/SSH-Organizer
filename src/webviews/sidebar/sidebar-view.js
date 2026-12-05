@@ -25,6 +25,7 @@ const MAX_SEARCH_LENGTH = 200;
  * @property {(action: string, node: object | undefined, value: unknown) => Promise<void>} submitForm
  * @property {(alias: string, target: object | null) => Promise<string | undefined>} moveHost returns a created group id
  * @property {(action: string, nodes: object[], value: unknown) => Promise<void>} runBulk apply an action to several rows
+ * @property {() => Promise<string | undefined>} pickIdentityFile let the user choose a private key file
  */
 
 class SidebarViewProvider {
@@ -144,6 +145,14 @@ class SidebarViewProvider {
                 break;
             case 'bulk':
                 this.handleBulk(message);
+                break;
+            case 'pickIdentityFile':
+                Promise.resolve()
+                    .then(() => this.handlers.pickIdentityFile())
+                    .then(
+                        (path) => path && this.post({ type: 'identityFile', path }),
+                        (error) => this.post({ type: 'formResult', ok: false, error: error.message }),
+                    );
                 break;
             default:
                 break;
