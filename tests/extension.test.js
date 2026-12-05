@@ -264,3 +264,31 @@ test('the folder opened in a remote window is remembered for its host', async ()
         client.dispose();
     }
 });
+
+test('Visit Website opens the homepage from the manifest', async () => {
+    const client = activateExtension();
+    try {
+        await client.run('openWebsite');
+        assert.deepEqual(client.openedExternal, [require('../package.json').homepage]);
+        assert.match(client.openedExternal[0], /^https:\/\//);
+    } finally {
+        client.dispose();
+    }
+});
+
+test('double-click preference defaults to on and is stored when turned off', async () => {
+    // Preferences saved by earlier versions do not contain the new setting.
+    const globalStorage = new Map([['uiPreferences', { icon: 'server' }]]);
+    const client = activateExtension({ globalStorage });
+    try {
+        client.showSidebar();
+        const { app } = client.views.sshOrganizer;
+        assert.equal(app.store.readPreferences().doubleClickToConnect, true);
+        await app.store.writePreferences({ ...app.store.readPreferences(), doubleClickToConnect: false });
+        assert.equal(app.store.readPreferences().doubleClickToConnect, false);
+        assert.equal(app.store.readPreferences().icon, 'server');
+        await assert.rejects(app.store.writePreferences({ ...app.store.readPreferences(), doubleClickToConnect: 'no' }), /Invalid preferences/);
+    } finally {
+        client.dispose();
+    }
+});

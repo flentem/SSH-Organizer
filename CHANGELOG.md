@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-05
+
+### Added
+- Type to find: with the list selected, typing a name jumps to the matching host, group or folder, like in a file explorer. Matching rows inside collapsed groups are revealed.
+- Keyboard navigation in the list: arrow keys, Home and End.
+- The selected row stays highlighted.
+- Setting to turn off connecting by double-click (Settings → General).
+- **Visit Website** command, and the logo and website on the About page.
+
 ## [0.1.0]
 
 First public release.
@@ -39,5 +48,6 @@ Afterwards, enter your storage credentials and master key again, then uninstall 
 - Export overwrites an existing file only after confirmation, and creates it with private permissions.
 - Commands that need a row in the sidebar are no longer offered in the Command Palette.
 
-[Unreleased]: https://github.com/flentem/SSH-Organizer/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/flentem/SSH-Organizer/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/flentem/SSH-Organizer/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/flentem/SSH-Organizer/releases/tag/v0.1.0

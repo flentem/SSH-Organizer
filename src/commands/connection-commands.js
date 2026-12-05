@@ -3,6 +3,7 @@
 const grouping = require('../organization/grouping');
 const { isValidHostAlias, hostAliasFromRemoteUri, REMOTE_AUTHORITY_PREFIX } = require('../ssh/hosts');
 const { registerCommand, executeCommand, pickHost } = require('./command-helpers');
+const { homepage } = require('../../package.json');
 
 const REMOTE_SSH_EXTENSION_ID = 'ms-vscode-remote.remote-ssh';
 
@@ -63,6 +64,8 @@ function registerConnectionCommands(vscode, context, app, sidebar) {
     });
 
     register('showConfig', () => vscode.commands.executeCommand('opensshremotes.openConfigFile'));
+
+    register('openWebsite', () => vscode.env.openExternal(vscode.Uri.parse(homepage)));
 
     register('refresh', () => {
         app.reloadSshConfig();

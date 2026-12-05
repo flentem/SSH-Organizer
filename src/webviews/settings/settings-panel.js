@@ -15,6 +15,7 @@ const ALLOWED_ACTIONS = new Set([
     'disableSync',
     'importTargets',
     'showConfig',
+    'openWebsite',
     'rememberCurrent',
     'exportConfig',
     'importConfig',

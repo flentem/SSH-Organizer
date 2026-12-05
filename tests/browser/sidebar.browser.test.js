@@ -231,6 +231,18 @@ test('sidebar Webview behaviour at 320px', { skip: skipReason }, async (t) => {
     await t.test('refresh animation lasts until the host confirms', async () => {
         await page.locator('#refresh').click();
         assert.equal(await page.locator('#refresh').evaluate((element) => element.classList.contains('spinning')), true);
+        // The icon spins in place: its center stays put during the rotation.
+        const centers = [];
+        for (let sample = 0; sample < 6; sample++) {
+            centers.push(await page.locator('#refresh svg').evaluate((icon) => {
+                const box = icon.getBoundingClientRect();
+                return [box.left + box.width / 2, box.top + box.height / 2];
+            }));
+            await page.waitForTimeout(70);
+        }
+        for (const [x, y] of centers) {
+            assert.ok(Math.abs(x - centers[0][0]) < 0.5 && Math.abs(y - centers[0][1]) < 0.5, JSON.stringify(centers));
+        }
         await page.waitForTimeout(500);
         assert.equal(await page.locator('#refresh').isDisabled(), true);
         await emit(page, { type: 'refreshResult' });
@@ -250,6 +262,74 @@ test('sidebar Webview behaviour at 320px', { skip: skipReason }, async (t) => {
             && m.value.alias === 'new-server' && m.value.port === 22 && m.value.hostname === 'example.org'));
         await emit(page, { type: 'formResult', ok: true });
         assert.equal(await page.locator('.formbox').count(), 0);
+    });
+
+    await t.test('typing selects matching rows, like a file explorer', async () => {
+        const folder = { id: 'f', key: 'f', type: 'folder', label: '/srv/shop.example.com', children: [] };
+        const web = { ...host('web-01', 'acme'), children: [folder] };
+        await sendRows([group('acme', [web, host('web-02', 'acme')]), host('db-01'), host('mail')]);
+        const selected = () => page.locator('.row.selected .label').innerText();
+        const isFocused = () => page.locator('.row.selected').evaluate((element) => element === document.activeElement);
+
+        await page.locator('.row.host', { hasText: 'mail.org' }).click();
+        assert.equal(await selected(), 'mail.org');
+        assert.equal(await isFocused(), true);
+
+        // A first letter finds a host inside the collapsed group and expands it.
+        assert.equal(await page.locator('.row.group').getAttribute('aria-expanded'), 'false');
+        await page.keyboard.press('w');
+        assert.equal(await selected(), 'web-01.org');
+        assert.equal(await page.locator('.row.group').getAttribute('aria-expanded'), 'true');
+        assert.equal(await isFocused(), true);
+        // Repeating the letter cycles through the matches.
+        await page.keyboard.press('w');
+        assert.equal(await selected(), 'web-02.org');
+
+        // After a pause, letters start a new search; several letters narrow it down.
+        await page.waitForTimeout(1100);
+        await page.keyboard.type('db');
+        assert.equal(await selected(), 'db-01.org');
+        // Folders are found by their last path segment.
+        await page.waitForTimeout(1100);
+        await page.keyboard.type('shop');
+        assert.equal(await selected(), '/srv/shop.example.com');
+
+        // Arrow keys move the selection; Left goes to the parent row.
+        await page.keyboard.press('ArrowLeft');
+        assert.equal(await selected(), 'web-01.org');
+        await page.keyboard.press('ArrowDown');
+        assert.equal(await selected(), '/srv/shop.example.com');
+        await page.keyboard.press('End');
+        assert.equal(await selected(), 'mail.org');
+        await page.keyboard.press('ArrowUp');
+        assert.equal(await selected(), 'db-01.org');
+
+        // Enter connects; typing in the search box does not move the selection.
+        await clearMessages();
+        await page.keyboard.press('Enter');
+        assert.ok((await messages()).some((m) => m.type === 'action' && m.action === 'openCurrent'));
+        await page.locator('#q').focus();
+        await page.keyboard.press('w');
+        assert.equal(await page.locator('#q').inputValue(), 'w');
+        assert.equal(await selected(), 'db-01.org');
+        await page.locator('#q').fill('');
+    });
+
+    await t.test('double-click to connect can be turned off', async () => {
+        const doubleClickHost = async () => {
+            await clearMessages();
+            await page.locator('.row.host', { hasText: 'mail.org' }).dblclick();
+            return (await messages()).some((m) => m.type === 'action' && m.action === 'openCurrent');
+        };
+        await sendRows([host('mail')]);
+        assert.equal(await doubleClickHost(), true);
+        settings = { ...settings, preferences: { doubleClickToConnect: false } };
+        await sendRows([host('mail')]);
+        assert.equal(await doubleClickHost(), false);
+        // Enter still connects.
+        await page.keyboard.press('Enter');
+        assert.ok((await messages()).some((m) => m.type === 'action' && m.action === 'openCurrent'));
+        delete settings.preferences;
     });
 
     await t.test('no script errors were raised', () => {

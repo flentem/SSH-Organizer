@@ -6,6 +6,8 @@
 
 **Keep your SSH hosts organized in VS Code.** Sort the servers you use with [Remote - SSH](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-ssh) into groups, mark favorites, give them clear names and colors, and open your project folders in one click.
 
+Website: **[sshorganizer.com](https://sshorganizer.com)**
+
 SSH Organizer works with the SSH configuration you already have. Connections still go through Remote - SSH and your own SSH keys, and nothing is sent anywhere unless you turn on sync.
 
 ![Searching hosts, dragging a host into a group and changing its color in the SSH Organizer sidebar](media/demo.gif)
@@ -16,6 +18,7 @@ SSH Organizer works with the SSH configuration you already have. Connections sti
 
 - **All your hosts in one place.** Your hosts from `~/.ssh/config` appear in the sidebar automatically. Search them by name, address or folder.
 - **Groups and favorites.** Put hosts into groups and subgroups, for example per customer, project or environment. Pin the ones you use most.
+- **Find hosts by typing.** Click in the list and start typing a name, like in a file explorer: `w` jumps to the first host starting with "w", `web-0` narrows it down. Arrow keys move through the list.
 - **Drag and drop.** Drag a host onto another host to create a group, onto a group to move it there, or along the guide lines to move it up or down a level.
 - **Names and colors.** Show a friendly name instead of the SSH alias, and color-code groups, hosts and folders.
 - **Project folders.** Save the folders you work in on each server, and open them straight from the sidebar.
@@ -27,7 +30,7 @@ SSH Organizer works with the SSH configuration you already have. Connections sti
 
 1. Make sure you can connect to your servers with Remote - SSH. SSH Organizer installs it for you if needed.
 2. Click the **SSH Organizer** icon in the activity bar. Your hosts appear in the list.
-3. **Click a host** to connect. **Right-click** for more options: connect in a new window, add a folder, rename, change the color, edit or delete.
+3. **Double-click a host** (or select it and press Enter) to connect. **Right-click** for more options: connect in a new window, add a folder, rename, change the color, edit or delete.
 4. Use the buttons at the top to add a host, create a group, sync, refresh or open the settings.
 
 ### Adding a host
@@ -106,4 +109,4 @@ Everything else, such as appearance, sync, backups and import/export, is in SSH 
 
 ## Feedback and contributing
 
-Found a bug or have an idea? [Open an issue](https://github.com/flentem/SSH-Organizer/issues). SSH Organizer is open source under the [MIT license](https://github.com/flentem/SSH-Organizer/blob/main/LICENSE); see the [contributing guide](https://github.com/flentem/SSH-Organizer/blob/main/CONTRIBUTING.md) to build it yourself or help out.
+More information is on [sshorganizer.com](https://sshorganizer.com). Found a bug or have an idea? [Open an issue](https://github.com/flentem/SSH-Organizer/issues). SSH Organizer is open source under the [MIT license](https://github.com/flentem/SSH-Organizer/blob/main/LICENSE); see the [contributing guide](https://github.com/flentem/SSH-Organizer/blob/main/CONTRIBUTING.md) to build it yourself or help out.

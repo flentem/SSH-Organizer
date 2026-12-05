@@ -2,7 +2,7 @@
   "name": "ssh-organizer",
   "displayName": "SSH Organizer",
   "description": "Organize Remote - SSH hosts into groups, favorites and remote folders, with optional end-to-end encrypted synchronization to storage you control.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "publisher": "FlentemBV",
   "license": "MIT",
   "icon": "media/icon.png",
@@ -13,7 +13,7 @@
   "bugs": {
     "url": "https://github.com/flentem/SSH-Organizer/issues"
   },
-  "homepage": "https://github.com/flentem/SSH-Organizer#readme",
+  "homepage": "https://sshorganizer.com",
   "keywords": [
     "ssh",
     "remote-ssh",
@@ -160,6 +160,12 @@
         "command": "sshOrganizer.showConfig",
         "title": "Open SSH Configuration",
         "category": "SSH Organizer"
+      },
+      {
+        "command": "sshOrganizer.openWebsite",
+        "title": "Visit Website",
+        "category": "SSH Organizer",
+        "icon": "$(globe)"
       },
       {
         "command": "sshOrganizer.configureSync",

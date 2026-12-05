@@ -13,6 +13,7 @@
     const nav = document.getElementById('nav');
 
     const ICONS = {
+        globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3"/>',
         disk: '<rect x="3" y="12" width="18" height="8" rx="2"/><path d="m3 13 3-9h12l3 9M7 16h1m4 0h5"/>',
         database: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/>',
         terminal: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 8 4 4-4 4m7 0h3"/>',
@@ -37,6 +38,7 @@
         density: 'compact',
         animations: true,
         defaultWindow: 'current',
+        doubleClickToConnect: true,
         favorites: true,
         rememberFolders: true,
         inheritColors: true,
@@ -339,11 +341,14 @@
         const current = preferences();
         const connection = addSection('Connection preferences');
         const defaultWindow = addSelect(connection, 'Default host connection', current.defaultWindow || 'current', [['current', 'Current window'], ['new', 'New window']]);
+        const doubleClick = addCheckbox(connection, 'Double-click a host to connect', current.doubleClickToConnect !== false,
+            'When off, connect with Enter, the connect buttons or the context menu.');
         const favorites = addCheckbox(connection, 'Show Favorites section', current.favorites !== false);
         const rememberFolders = addCheckbox(connection, 'Automatically remember opened remote folders', current.rememberFolders !== false);
         const expandGroups = addCheckbox(connection, 'Expand newly created groups', current.expandGroups !== false);
         connection.append(primaryButton('Save preferences', 'gear', () => savePreferences({
             defaultWindow: defaultWindow.value,
+            doubleClickToConnect: doubleClick.checked,
             favorites: favorites.checked,
             rememberFolders: rememberFolders.checked,
             expandGroups: expandGroups.checked,
@@ -410,8 +415,26 @@
     }
 
     function renderAboutPage() {
-        addHeading('About', 'SSH Organizer');
-        const section = addSection(settings.version ? 'Version ' + settings.version : 'Version');
+        addHeading('About', 'Keep your SSH hosts organized in VS Code.');
+
+        const brand = createElement('div', 'about-brand');
+        const logo = document.getElementById('logo').cloneNode();
+        logo.removeAttribute('id');
+        logo.className = 'about-logo';
+        logo.width = 72;
+        logo.height = 72;
+        const name = createElement('div');
+        name.append(
+            createElement('strong', '', 'SSH Organizer'),
+            createElement('span', 'muted', (settings.version ? 'Version ' + settings.version + ' · ' : '') + 'by Flentem B.V.'),
+        );
+        brand.append(logo, name);
+        main.append(brand);
+
+        addActionRow(addSection('Website'), 'sshorganizer.com', 'Documentation, news and support.',
+            button('Visit website', 'globe', () => runAction('openWebsite')));
+
+        const section = addSection('How it works');
         section.append(
             createElement('p', '', 'Offline-first SSH organization with optional encrypted bring-your-own-storage synchronization.'),
             createElement('p', '', 'SSH connections are handled by Microsoft Remote - SSH.'),
@@ -491,7 +514,6 @@
         }
     });
 
-    document.getElementById('logo').append(icon('gear'));
     render();
     vscode.postMessage({ type: 'ready' });
 })();
