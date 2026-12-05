@@ -26,7 +26,7 @@ function buildQuickConnectEntries(app) {
         const target = catalog.localTargets[alias] || catalog.remoteTargets[alias] || {};
         return {
             label: (metadata.favorite ? '$(star-full) ' : '$(vm) ') + displayName(alias),
-            description: [metadata.label ? alias : '', target.hostname].filter(Boolean).join(' · '),
+            description: [metadata.label ? alias : '', target.hostname, ...(metadata.tags || []).map((tag) => '#' + tag)].filter(Boolean).join(' · '),
             detail: groupOf(alias) || undefined,
             node: { type: 'host', host: alias },
         };

@@ -96,3 +96,13 @@ test('recent: most recent first, only existing hosts, limited, and optional', ()
     assert.equal(build({ recentHosts: ['deleted-host'] }).rows[1].type, 'group', 'hidden when no recent host exists');
     assert.ok(build({ recentHosts, filter: 'web' }).rows.every((row) => row.type === 'host'), 'search shows a flat list');
 });
+
+test('search: "#tag" filters by tag prefix; plain text also matches tags', () => {
+    const tagged = { ...organizer, hosts: { ...organizer.hosts, laptop: { tags: ['php8', 'personal'] }, 'db-1': { group: 'prod', tags: ['mysql'] } } };
+    const aliases = (filter) => build({ organizer: tagged, filter }).rows.map((row) => row.alias);
+    assert.deepEqual(aliases('#php'), ['laptop']);
+    assert.deepEqual(aliases('#my'), ['db-1']);
+    assert.deepEqual(aliases('#prod'), [], 'a tag search does not match group names');
+    assert.deepEqual(aliases('personal'), ['laptop']);
+    assert.deepEqual(build({ organizer: tagged }).rows.find((row) => row.alias === 'laptop').tags, ['php8', 'personal']);
+});

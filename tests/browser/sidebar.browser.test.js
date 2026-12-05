@@ -318,14 +318,14 @@ test('sidebar Webview behaviour at 320px', { skip: skipReason }, async (t) => {
 
         await web.click({ button: 'right' });
         assert.ok((await menuItems()).includes('Open link'));
-        await page.getByRole('button', { name: 'Notes and link' }).click();
+        await page.getByRole('button', { name: 'Notes, tags and link' }).click();
         assert.equal(await page.locator('.formbox textarea').inputValue(), 'Customer: Acme\n<b>not bold</b>');
         await page.locator('.formbox textarea').fill('Line one\nLine two');
         await page.getByText('Link (optional)').locator('input').fill('https://panel.example.com');
         await clearMessages();
         await page.getByRole('button', { name: 'Save', exact: true }).click();
         assert.deepEqual((await messages()).filter((m) => m.type === 'form'),
-            [{ type: 'form', action: 'notes', id: 'web', value: { note: 'Line one\nLine two', link: 'https://panel.example.com' } }]);
+            [{ type: 'form', action: 'notes', id: 'web', value: { note: 'Line one\nLine two', tags: '', link: 'https://panel.example.com' } }]);
         await emit(page, { type: 'formResult', ok: true });
     });
 
@@ -432,6 +432,26 @@ test('sidebar Webview behaviour at 320px', { skip: skipReason }, async (t) => {
         await emit(page, { type: 'formResult', ok: true });
     });
 
+    await t.test('tags: shown in the hover card, added to several hosts at once', async () => {
+        await sendRows([{ ...host('web'), tags: ['php8', 'client:acme'] }, host('db')]);
+        await page.mouse.move(300, 600);
+        await page.locator('.row.host', { hasText: 'web.org' }).hover();
+        await page.waitForTimeout(650);
+        assert.deepEqual(await page.locator('.hover-tag').allInnerTexts(), ['#php8', '#client:acme']);
+        await page.mouse.move(300, 600);
+
+        await page.locator('.row.host', { hasText: 'web.org' }).click();
+        await page.locator('.row.host', { hasText: 'db.org' }).click({ modifiers: ['Control'] });
+        await page.locator('.row.host', { hasText: 'db.org' }).click({ button: 'right' });
+        await page.getByRole('button', { name: 'Add tags' }).click();
+        await page.locator('.formbox input').fill('wordpress, #Staging');
+        await clearMessages();
+        await page.getByRole('button', { name: 'Save', exact: true }).click();
+        assert.deepEqual((await messages()).filter((m) => m.type === 'bulk'), [{ type: 'bulk', action: 'addTags', ids: ['web', 'db'], value: 'wordpress, #Staging' }]);
+        await emit(page, { type: 'formResult', ok: true });
+        assert.equal(await page.locator('#q').getAttribute('placeholder'), 'Search hosts, folders, #tags…');
+    });
+
     await t.test('typing selects matching rows, like a file explorer', async () => {
         const folder = { id: 'f', key: 'f', type: 'folder', label: '/srv/shop.example.com', children: [] };
         const web = { ...host('web-01', 'acme'), children: [folder] };
@@ -498,7 +518,7 @@ test('sidebar Webview behaviour at 320px', { skip: skipReason }, async (t) => {
         await row('b.org').click({ button: 'right' });
         assert.equal(await page.locator('.menu-title').innerText(), '2 SELECTED');
         assert.deepEqual(await menuTexts(), ['Connect in new windows', 'Open in terminals', 'Move to group', 'Toggle favorite',
-            'Copy as SSH config', 'Change icon color', 'Reset host organization', 'Delete hosts']);
+            'Add tags', 'Remove tags', 'Copy as SSH config', 'Change icon color', 'Reset host organization', 'Delete hosts']);
         await page.getByRole('button', { name: 'Toggle favorite' }).click();
         assert.deepEqual((await messages()).filter((m) => m.type === 'bulk'), [{ type: 'bulk', action: 'favorite', ids: ['a', 'b'], value: null }]);
         await emit(page, { type: 'formResult', ok: true });

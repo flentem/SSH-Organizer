@@ -858,3 +858,33 @@ test('a group (with subgroups) is copied as SSH config without personal key path
         }
     });
 });
+
+test('tags: saved with the notes form and added or removed for several hosts', async () => {
+    await withTempDir(async (directory) => {
+        const config = path.join(directory, 'config');
+        fs.writeFileSync(config, 'Host web\n    HostName web.example.com\nHost db\n    HostName db.example.com\n');
+        const client = openWindow(config);
+        const row = (alias) => JSON.stringify(['host', alias, '']);
+        const bulk = async (action, ids, value) => {
+            const before = client.sidebar.messages.length;
+            await client.sidebar.receive({ type: 'bulk', action, ids, value });
+            let result;
+            await client.waitFor(() => (result = client.sidebar.messages.slice(before).find((m) => m.type === 'formResult')), action);
+            if (!result.ok) throw new Error(result.error);
+        };
+        try {
+            await client.submitForm('notes', row('web'), { note: '', tags: 'PHP8, wordpress', link: '' });
+            assert.deepEqual(client.organizer().hosts.web.tags, ['php8', 'wordpress']);
+            await bulk('addTags', [row('web'), row('db')], 'client:acme, php8');
+            assert.deepEqual(client.organizer().hosts.web.tags, ['php8', 'wordpress', 'client:acme']);
+            assert.deepEqual(client.organizer().hosts.db.tags, ['client:acme', 'php8']);
+            await bulk('removeTags', [row('web'), row('db')], 'php8');
+            assert.deepEqual(client.organizer().hosts.db.tags, ['client:acme']);
+            await assert.rejects(bulk('addTags', [row('db')], 'not valid!'), /Tags use/);
+            await client.submitForm('notes', row('web'), { note: '', tags: '', link: '' });
+            assert.equal(client.organizer().hosts.web.tags, undefined);
+        } finally {
+            client.dispose();
+        }
+    });
+});

@@ -14,6 +14,7 @@ const {
     requireColorOrNull,
     requireNote,
     requireLink,
+    requireTags,
 } = require('../organization/user-input');
 const { registerCommand, confirmModal, pickHost, pickGroup } = require('./command-helpers');
 
@@ -80,16 +81,19 @@ function createOrganizationFormHandlers(app) {
             await app.updateOrganizer((organizer) => grouping.setGroupWarning(organizer, node.id, value));
         },
 
-        /** Save a host's note and link; empty values remove them. */
+        /** Save a host's note, tags and link; empty values remove them. */
         async notes(node, value) {
             const note = requireNote(value?.note);
             const link = requireLink(value?.link);
+            const tags = value?.tags === undefined ? undefined : requireTags(value.tags);
             await app.updateOrganizer((organizer) => {
                 const metadata = grouping.ensureHost(organizer, node.host);
                 if (note) metadata.note = note;
                 else delete metadata.note;
                 if (link) metadata.link = link;
                 else delete metadata.link;
+                if (tags?.length) metadata.tags = tags;
+                else if (tags) delete metadata.tags;
             });
         },
     };

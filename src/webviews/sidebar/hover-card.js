@@ -56,6 +56,11 @@
                 parts.push(createElement('div', 'hover-warning ' + row.warning,
                     WARNING_LABELS[row.warning] + ': windows connected to these hosts show a warning'));
             }
+            if (row.tags?.length) {
+                const tags = createElement('div', 'hover-tags');
+                for (const tag of row.tags) tags.append(createElement('span', 'hover-tag', '#' + tag));
+                parts.push(tags);
+            }
             if (row.note) parts.push(createElement('div', 'hover-note', row.note));
             if (row.link) parts.push(createElement('div', 'hover-link', row.link));
             card.replaceChildren(...parts);

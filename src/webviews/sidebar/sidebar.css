@@ -464,6 +464,21 @@ main {
     color: var(--vscode-charts-red, #f87171);
 }
 
+.hover-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 5px;
+}
+
+.hover-tag {
+    padding: 0 6px;
+    border-radius: 8px;
+    background: var(--vscode-badge-background, #4d4d4d);
+    color: var(--vscode-badge-foreground, #fff);
+    font-size: 11px;
+}
+
 .hover-note {
     margin-top: 6px;
     padding-top: 6px;

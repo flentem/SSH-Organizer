@@ -2,7 +2,7 @@
 // Validation of values typed by the user in sidebar forms and input boxes.
 // Each function returns the normalized value or throws an Error with a readable message.
 const { hasControlCharacters } = require('../utils/validation');
-const { LIMITS, isValidNote, isValidLink } = require('./snapshot');
+const { LIMITS, isValidNote, isValidLink, isValidTagList } = require('./snapshot');
 
 const MAX_NAME_LENGTH = 150;
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
@@ -51,4 +51,16 @@ function requireLink(value) {
     return link;
 }
 
-module.exports = { requireNote, requireLink, HEX_COLOR, requireGroupName, requireDisplayName, isRemoteFolderInput, requireRemoteFolder, requireColorOrNull };
+/**
+ * Tags typed in a form, separated by commas or spaces: lowercased, `#` removed, duplicates
+ * dropped. @returns {string[]}
+ */
+function requireTags(value) {
+    if (value === undefined || value === null) return [];
+    if (typeof value !== 'string') throw new Error('Invalid tags');
+    const tags = [...new Set(value.split(/[\s,]+/).map((tag) => tag.replace(/^#/, '').toLowerCase()).filter(Boolean))];
+    if (!isValidTagList(tags)) throw new Error('Tags use letters, digits and _ . : + - (at most 40 characters, 20 tags)');
+    return tags;
+}
+
+module.exports = { requireTags, requireNote, requireLink, HEX_COLOR, requireGroupName, requireDisplayName, isRemoteFolderInput, requireRemoteFolder, requireColorOrNull };

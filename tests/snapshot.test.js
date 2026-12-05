@@ -66,3 +66,15 @@ test('host notes and links: multi-line notes, only http(s) links', () => {
     assert.equal(isValidNote('a\u0000b'), false);
     assert.equal(isValidNote('x'.repeat(2001)), false);
 });
+
+test('tags: lowercase words, unique, at most 20', () => {
+    const { validateSnapshot, isValidTagList } = require('../src/organization/snapshot');
+    const { requireTags } = require('../src/organization/user-input');
+    assert.deepEqual(requireTags(' PHP8, #WordPress  client:acme,php8 '), ['php8', 'wordpress', 'client:acme']);
+    assert.deepEqual(requireTags(''), []);
+    assert.throws(() => requireTags('bad tag!'), /Tags use/);
+    assert.throws(() => requireTags(Array.from({ length: 21 }, (_, index) => 't' + index).join(',')), /20 tags/);
+    assert.equal(isValidTagList(['a', 'a']), false);
+    assert.equal(isValidTagList(['UPPER']), false);
+    assert.deepEqual(validateSnapshot({ groups: [], targets: {}, hosts: { web: { tags: ['php8'] } } }).hosts.web, { tags: ['php8'] });
+});

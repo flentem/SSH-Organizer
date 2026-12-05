@@ -14,7 +14,7 @@ const ROW_ACTIONS = Object.freeze({
  * every selected row type supports; the extension checks this again.
  */
 const BULK_ROW_ACTIONS = Object.freeze({
-    host: ['open', 'openTerminal', 'move', 'favorite', 'copyAsSshConfig', 'color', 'forgetHost', 'deleteHost'],
+    host: ['open', 'openTerminal', 'move', 'favorite', 'addTags', 'removeTags', 'copyAsSshConfig', 'color', 'forgetHost', 'deleteHost'],
     folder: ['open', 'openTerminal', 'color', 'removeFolder'],
     group: ['copyAsSshConfig', 'color', 'deleteGroup'],
 });

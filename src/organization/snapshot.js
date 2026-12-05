@@ -30,13 +30,14 @@ const LIMITS = Object.freeze({
     commandNameLength: 80,
     commandLength: 1000,
     forwards: 20,
+    tags: 20,
 });
 
 const GROUP_FIELDS = ['id', 'name', 'parent', 'color', 'automatic', 'warning'];
 
 /** Connection warning levels of a group, shown in windows connected to its hosts. */
 const WARNING_LEVELS = ['caution', 'danger'];
-const HOST_FIELDS = ['group', 'color', 'favorite', 'label', 'folders', 'folderColors', 'note', 'link', 'commands', 'forwards'];
+const HOST_FIELDS = ['group', 'color', 'favorite', 'label', 'folders', 'folderColors', 'note', 'link', 'commands', 'forwards', 'tags'];
 
 /** Hex colors, plus the theme color names written by early versions. */
 function isValidColor(color) {
@@ -73,6 +74,14 @@ function isValidCommandList(commands) {
         && commands.every((entry) => isPlainObject(entry)
             && isSafeText(entry.name, LIMITS.commandNameLength) && entry.name.trim() !== ''
             && isSafeText(entry.command, LIMITS.commandLength) && entry.command.trim() !== '');
+}
+
+/** A tag: lowercase letters, digits and `_ . : + -`, at most 40 characters, e.g. `client:acme`. */
+const TAG_PATTERN = /^[a-z0-9_.:+-]{1,40}$/;
+
+function isValidTagList(tags) {
+    return Array.isArray(tags) && tags.length <= LIMITS.tags && tags.every((tag) => typeof tag === 'string' && TAG_PATTERN.test(tag))
+        && new Set(tags).size === tags.length;
 }
 
 const isValidPortNumber = (port) => Number.isInteger(port) && port >= 1 && port <= 65535;
@@ -123,7 +132,8 @@ function isValidHostMetadata(metadata, groupIds) {
         && isOptional(metadata.note, isValidNote)
         && isOptional(metadata.link, isValidLink)
         && isOptional(metadata.commands, isValidCommandList)
-        && isOptional(metadata.forwards, isValidForwardList);
+        && isOptional(metadata.forwards, isValidForwardList)
+        && isOptional(metadata.tags, isValidTagList);
 }
 
 function isValidSnapshotAlias(alias) {
@@ -177,6 +187,7 @@ function validateSnapshot(data) {
         if (metadata.forwards) {
             hosts[alias].forwards = metadata.forwards.map((entry) => pickDefined(entry, ['name', 'localPort', 'remoteHost', 'remotePort']));
         }
+        if (metadata.tags) hosts[alias].tags = [...metadata.tags];
         if (metadata.folderColors) {
             hosts[alias].folderColors = metadata.folderColors.map((entry) => pickDefined(entry, ['path', 'color']));
         }
@@ -205,4 +216,4 @@ function hashSnapshot(value) {
     return crypto.createHash('sha256').update(JSON.stringify(canonicalize(value))).digest('hex');
 }
 
-module.exports = { LIMITS, WARNING_LEVELS, validateSnapshot, hashSnapshot, isValidColor, isValidRemoteFolder, isValidNote, isValidLink, isValidCommandList, isValidForwardList };
+module.exports = { LIMITS, WARNING_LEVELS, validateSnapshot, hashSnapshot, isValidColor, isValidRemoteFolder, isValidNote, isValidLink, isValidCommandList, isValidForwardList, isValidTagList, TAG_PATTERN };

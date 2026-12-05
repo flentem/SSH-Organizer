@@ -14,7 +14,9 @@
         newHost: 'Add SSH host',
         editHost: 'Edit SSH connection',
         duplicateHost: 'Duplicate connection',
-        notes: 'Notes and link',
+        notes: 'Notes, tags and link',
+        addTags: 'Add tags',
+        removeTags: 'Remove tags',
         commands: 'Saved commands',
         forwards: 'Port forwards',
     };
@@ -25,6 +27,8 @@
         rename: 'Display name',
         addFolder: 'Absolute path',
         color: 'HEX color (#RRGGBB)',
+        addTags: 'Tags, separated by commas',
+        removeTags: 'Tags, separated by commas',
     };
 
     /**
@@ -235,9 +239,12 @@
                 note.value = node.note || '';
                 noteLabel.append(note);
                 form.append(noteLabel);
+                const tags = addField('Tags (optional)', (node.tags || []).join(', '));
+                tags.placeholder = 'php8, wordpress, client:acme';
                 const link = addField('Link (optional)', node.link || '', 'url');
                 link.placeholder = 'https://admin.example.com';
-                return () => ({ note: note.value, link: link.value });
+                form.append(createElement('p', 'hint', 'Search for a tag with #, for example #php8.'));
+                return () => ({ note: note.value, tags: tags.value, link: link.value });
             }
 
             if (action === 'commands') {

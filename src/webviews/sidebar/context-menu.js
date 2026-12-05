@@ -15,7 +15,7 @@
         open: 'Connect in new window',
         openTerminal: 'Open in terminal',
         openLink: 'Open link',
-        notes: 'Notes and link',
+        notes: 'Notes, tags and link',
         runCommand: 'Run command',
         commands: 'Saved commands',
         startForward: 'Start port forward',
@@ -70,6 +70,8 @@
         copySshCommand: 'terminal',
         copyPath: 'copy',
         copyAsSshConfig: 'copy',
+        addTags: 'tag',
+        removeTags: 'tag',
     };
 
     /** Labels used when an action applies to several selected rows. */
@@ -84,6 +86,8 @@
         removeFolder: 'Remove remote folders',
         deleteGroup: 'Remove groups',
         copyAsSshConfig: 'Copy as SSH config',
+        addTags: 'Add tags',
+        removeTags: 'Remove tags',
     };
 
     /** Copy actions are grouped in a "Copy" submenu when a row has more than one. */
@@ -336,7 +340,7 @@
                 button.onmouseenter = closeSubmenu;
                 button.onclick = () => {
                     close();
-                    if (action === 'move') openForm('move', selection);
+                    if (['move', 'addTags', 'removeTags'].includes(action)) openForm(action, selection);
                     else postForm(action, selection, null);
                 };
                 menu.append(button);

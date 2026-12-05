@@ -76,12 +76,15 @@ function buildSidebarRows({ organizer, catalog, filter, preferences, recentHosts
 
     const hostMatches = (alias) => {
         if (!filter) return true;
+        // "#php" shows hosts with a tag starting with "php".
+        if (filter.startsWith('#')) return (metadataOf(alias).tags || []).some((tag) => tag.startsWith(filter.slice(1)));
         const searchable = [
             alias,
             catalog.localTargets[alias]?.hostname,
             catalog.remoteTargets[alias]?.hostname,
             metadataOf(alias).label,
             metadataOf(alias).note,
+            ...(metadataOf(alias).tags || []),
             metadataOf(alias).link,
             ...(metadataOf(alias).folders || []),
         ];
@@ -118,7 +121,7 @@ function buildSidebarRows({ organizer, catalog, filter, preferences, recentHosts
     function topLevelNodes() {
         // Searching shows a flat list of matching hosts, including hosts whose group path matches.
         if (filter) {
-            return sortHosts(catalog.aliases.filter((alias) => hostMatches(alias) || groupPathMatches(alias)))
+            return sortHosts(catalog.aliases.filter((alias) => hostMatches(alias) || (!filter.startsWith('#') && groupPathMatches(alias))))
                 .map((host) => ({ type: 'host', host }));
         }
         const showFavorites = preferences.favorites && catalog.aliases.some((alias) => metadataOf(alias).favorite);
@@ -161,6 +164,7 @@ function buildSidebarRows({ organizer, catalog, filter, preferences, recentHosts
             note: isHost ? metadata.note : undefined,
             commands: isHost ? metadata.commands : undefined,
             forwards: isHost ? metadata.forwards : undefined,
+            tags: isHost ? metadata.tags : undefined,
             lastConnected: isHost ? lastConnected[node.host] : undefined,
             openWindow: isHost && openAliases.has(node.host),
             link: isHost ? metadata.link : undefined,

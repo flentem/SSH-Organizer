@@ -3,7 +3,8 @@
 // The sidebar provider has already checked that every row exists and supports the action.
 const crypto = require('crypto');
 const grouping = require('../organization/grouping');
-const { requireColorOrNull } = require('../organization/user-input');
+const { requireColorOrNull, requireTags } = require('../organization/user-input');
+const { LIMITS } = require('../organization/snapshot');
 const { executeCommand, confirmModal } = require('./command-helpers');
 const { formatAsSshConfig } = require('./copy-commands');
 
@@ -45,6 +46,31 @@ function createBulkActionHandler(vscode, app, hosts) {
             await app.updateOrganizer((organizer) => {
                 const makeFavorite = !aliases.every((alias) => organizer.hosts[alias]?.favorite);
                 for (const alias of aliases) grouping.ensureHost(organizer, alias).favorite = makeFavorite;
+            });
+        },
+
+        async addTags(nodes, value) {
+            const tags = requireTags(value);
+            if (!tags.length) throw new Error('Enter at least one tag');
+            await app.updateOrganizer((organizer) => {
+                for (const alias of hostAliases(nodes)) {
+                    const metadata = grouping.ensureHost(organizer, alias);
+                    const combined = [...new Set([...(metadata.tags || []), ...tags])];
+                    if (combined.length > LIMITS.tags) throw new Error('A host can have at most ' + LIMITS.tags + ' tags');
+                    metadata.tags = combined;
+                }
+            });
+        },
+
+        async removeTags(nodes, value) {
+            const tags = requireTags(value);
+            await app.updateOrganizer((organizer) => {
+                for (const alias of hostAliases(nodes)) {
+                    const metadata = organizer.hosts[alias];
+                    if (!metadata?.tags) continue;
+                    metadata.tags = metadata.tags.filter((tag) => !tags.includes(tag));
+                    if (!metadata.tags.length) delete metadata.tags;
+                }
             });
         },
 
