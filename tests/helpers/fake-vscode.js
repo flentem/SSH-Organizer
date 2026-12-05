@@ -71,6 +71,7 @@ function createFakeVscode({ userSettings = {}, workspaceSettings = {}, workspace
     const clipboard = { text: '' };
     const quickPicks = [];
     const statusBarItems = [];
+    const diagnosticCollections = [];
 
     const configuration = (section) => ({
         get(key, defaultValue) {
@@ -102,6 +103,20 @@ function createFakeVscode({ userSettings = {}, workspaceSettings = {}, workspace
         ViewColumn: { One: 1 },
         QuickPickItemKind: { Separator: -1, Default: 0 },
         StatusBarAlignment: { Left: 1, Right: 2 },
+        DiagnosticSeverity: { Error: 0, Warning: 1, Information: 2, Hint: 3 },
+        Range: class Range {
+            constructor(startLine, startCharacter, endLine, endCharacter) { Object.assign(this, { startLine, startCharacter, endLine, endCharacter }); }
+        },
+        Diagnostic: class Diagnostic {
+            constructor(range, message, severity) { Object.assign(this, { range, message, severity }); }
+        },
+        languages: {
+            createDiagnosticCollection(name) {
+                const collection = { name, entries: new Map(), set(uri, list) { this.entries.set(uri.fsPath, list); }, clear() { this.entries.clear(); }, dispose() {} };
+                diagnosticCollections.push(collection);
+                return collection;
+            },
+        },
         ThemeColor: class ThemeColor {
             constructor(id) { this.id = id; }
         },
@@ -201,7 +216,7 @@ function createFakeVscode({ userSettings = {}, workspaceSettings = {}, workspace
         return webview;
     }
 
-    return { vscode, commands, dialogs, shown, views, panels, openedExternal, terminals, clipboard, quickPicks, statusBarItems, showSidebar };
+    return { vscode, commands, dialogs, shown, views, panels, openedExternal, terminals, clipboard, quickPicks, statusBarItems, diagnosticCollections, showSidebar };
 }
 
 /**

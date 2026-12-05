@@ -30,6 +30,7 @@ const { createBulkActionHandler } = require('./commands/bulk-actions');
 const { registerImportCommands } = require('./commands/import-commands');
 const { registerSavedCommands } = require('./commands/saved-commands');
 const { registerPortForwards } = require('./commands/port-forwards');
+const { registerConfigCheck } = require('./commands/config-check-commands');
 const { hostAliasFromRemoteUri, isValidIdentityFile } = require('./ssh/hosts');
 const { createConnectionWarning } = require('./connection-warning');
 const { warnAboutLegacyExtensions } = require('./legacy-extensions');
@@ -123,6 +124,7 @@ function activate(context) {
     registerCopyCommands(vscode, context, app);
     registerQuickConnect(vscode, context, app);
     registerImportCommands(vscode, context, app);
+    registerConfigCheck(vscode, context, app);
     registerNativeMenuCommands(vscode, context, sidebar);
 
     app.reloadSshConfig();

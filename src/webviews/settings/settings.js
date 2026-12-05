@@ -372,6 +372,8 @@
         const sshConfig = addSection('SSH configuration');
         addActionRow(sshConfig, 'Open SSH configuration', 'Edit your existing OpenSSH configuration.',
             button('Open config', 'folder', () => runAction('showConfig')));
+        addActionRow(sshConfig, 'Check SSH configuration', 'Finds unsafe permissions, duplicate hosts, missing key files and Include files, and settings under Host * that override your hosts.',
+            button('Check', 'shield', () => runAction('checkConfig')));
         addActionRow(sshConfig, 'Remember current remote folder', 'Save a shortcut to the remote folder currently open.',
             button('Remember', 'folder', () => runAction('rememberCurrent')));
         const alias = addField(sshConfig, 'Add existing SSH alias', '', 'text', 'Adds an organizer entry without modifying SSH configuration.');

@@ -191,6 +191,12 @@
         "category": "SSH Organizer"
       },
       {
+        "command": "sshOrganizer.checkConfig",
+        "title": "Check SSH Configuration",
+        "category": "SSH Organizer",
+        "icon": "$(checklist)"
+      },
+      {
         "command": "sshOrganizer.openWebsite",
         "title": "Visit Website",
         "category": "SSH Organizer",

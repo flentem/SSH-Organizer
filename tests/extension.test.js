@@ -930,3 +930,29 @@ test('reachability check: off by default; when on, marks hosts whose SSH port do
         server.close();
     }
 });
+
+test('Check SSH Configuration shows problems in the Problems panel and keeps them current', async () => {
+    await withTempDir(async (directory) => {
+        const config = path.join(directory, 'config');
+        fs.writeFileSync(config, 'Host web\n    HostName web.example.com\nHost web\n    User deploy\n', { mode: 0o600 });
+        const client = openWindow(config);
+        try {
+            client.dialogs.warnings.push(undefined);
+            await client.run('checkConfig');
+            const [collection] = client.diagnosticCollections;
+            const problems = collection.entries.get(config);
+            assert.equal(problems.length, 1);
+            assert.equal(problems[0].range.startLine, 2);
+            assert.match(problems[0].message, /Host web is also defined on line 1/);
+            assert.equal(problems[0].source, 'SSH Organizer');
+            assert.match(client.shown.warnings.at(-1), /1 problem found/);
+
+            // Fixing the file clears the problem on the next reload.
+            fs.writeFileSync(config, 'Host web\n    HostName web.example.com\n    User deploy\n');
+            client.app.reloadSshConfig();
+            assert.deepEqual(collection.entries.get(config), []);
+        } finally {
+            client.dispose();
+        }
+    });
+});
