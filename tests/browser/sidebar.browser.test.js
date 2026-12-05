@@ -274,7 +274,7 @@ test('sidebar Webview behaviour at 320px', { skip: skipReason }, async (t) => {
         assert.ok(!(await menuItems()).includes('Hostname'), 'copy actions are grouped');
         await page.getByRole('button', { name: 'Copy', exact: true }).click();
         // At 320px the submenu replaces the main menu and offers a way back.
-        assert.deepEqual(await page.locator('.menu.sub button').allInnerTexts(), ['Back to actions', 'Hostname', 'SSH alias', 'SSH command']);
+        assert.deepEqual(await page.locator('.menu.sub button').allInnerTexts(), ['Back to actions', 'Hostname', 'SSH alias', 'SSH command', 'SSH config']);
         await clearMessages();
         await page.locator('.menu.sub button', { hasText: 'SSH command' }).click();
         assert.deepEqual((await messages()).filter((m) => m.type === 'action'), [{ type: 'action', action: 'copySshCommand', id: 'web' }]);
@@ -498,7 +498,7 @@ test('sidebar Webview behaviour at 320px', { skip: skipReason }, async (t) => {
         await row('b.org').click({ button: 'right' });
         assert.equal(await page.locator('.menu-title').innerText(), '2 SELECTED');
         assert.deepEqual(await menuTexts(), ['Connect in new windows', 'Open in terminals', 'Move to group', 'Toggle favorite',
-            'Change icon color', 'Reset host organization', 'Delete hosts']);
+            'Copy as SSH config', 'Change icon color', 'Reset host organization', 'Delete hosts']);
         await page.getByRole('button', { name: 'Toggle favorite' }).click();
         assert.deepEqual((await messages()).filter((m) => m.type === 'bulk'), [{ type: 'bulk', action: 'favorite', ids: ['a', 'b'], value: null }]);
         await emit(page, { type: 'formResult', ok: true });
@@ -511,11 +511,11 @@ test('sidebar Webview behaviour at 320px', { skip: skipReason }, async (t) => {
         assert.ok((await messages()).some((m) => m.type === 'bulk' && m.action === 'move' && m.value === 'g' && m.ids.length === 2));
         await emit(page, { type: 'formResult', ok: true });
 
-        // A host and a group share only the color action.
+        // A host and a group share only the actions both support.
         await row('a.org').click();
         await row('g').click({ modifiers: ['Control'] });
         await row('a.org').click({ button: 'right' });
-        assert.deepEqual(await menuTexts(), ['Change icon color']);
+        assert.deepEqual(await menuTexts(), ['Copy as SSH config', 'Change icon color']);
         await page.keyboard.press('Escape');
 
         // Shift+click selects a range; Escape returns to one row.

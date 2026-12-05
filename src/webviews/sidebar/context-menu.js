@@ -38,6 +38,7 @@
         copyAlias: 'SSH alias',
         copySshCommand: 'SSH command',
         copyPath: 'Copy path',
+        copyAsSshConfig: 'Copy as SSH config',
     };
 
     const ACTION_ICONS = {
@@ -68,6 +69,7 @@
         copyAlias: 'copy',
         copySshCommand: 'terminal',
         copyPath: 'copy',
+        copyAsSshConfig: 'copy',
     };
 
     /** Labels used when an action applies to several selected rows. */
@@ -81,10 +83,13 @@
         deleteHost: 'Delete hosts',
         removeFolder: 'Remove remote folders',
         deleteGroup: 'Remove groups',
+        copyAsSshConfig: 'Copy as SSH config',
     };
 
     /** Copy actions are grouped in a "Copy" submenu when a row has more than one. */
-    const COPY_ACTIONS = ['copyHostname', 'copyAlias', 'copySshCommand', 'copyPath'];
+    const COPY_ACTIONS = ['copyHostname', 'copyAlias', 'copySshCommand', 'copyAsSshConfig', 'copyPath'];
+    /** Shorter labels inside the Copy submenu. */
+    const COPY_SUBMENU_LABELS = { copyAsSshConfig: 'SSH config' };
 
     /** Actions that open a form in the sidebar instead of running directly. */
     const FORM_ACTIONS = ['addGroup', 'rename', 'addFolder', 'move', 'editHost', 'duplicateHost', 'notes', 'commands', 'forwards'];
@@ -208,7 +213,7 @@
 
         function copyItems(node, actions) {
             return actions.map((action) => ({
-                label: ACTION_LABELS[action],
+                label: COPY_SUBMENU_LABELS[action] || ACTION_LABELS[action],
                 leading: sidebar.icon(ACTION_ICONS[action]),
                 run: () => postAction(action, node),
             }));

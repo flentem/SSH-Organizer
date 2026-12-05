@@ -4,7 +4,7 @@
 const { registerCommand } = require('./command-helpers');
 
 const NATIVE_ACTIONS = [
-    'openCurrent', 'open', 'openTerminal', 'copyHostname', 'copyAlias', 'copySshCommand', 'copyPath', 'openLink', 'notes', 'runCommand', 'commands', 'startForward', 'forwards', 'addFolder', 'addGroup', 'move', 'favorite', 'rename',
+    'openCurrent', 'open', 'openTerminal', 'copyHostname', 'copyAlias', 'copySshCommand', 'copyAsSshConfig', 'copyPath', 'openLink', 'notes', 'runCommand', 'commands', 'startForward', 'forwards', 'addFolder', 'addGroup', 'move', 'favorite', 'rename',
     'forgetHost', 'editHost', 'duplicateHost', 'deleteHost', 'removeFolder', 'deleteGroup', 'clearRecent',
 ];
 
@@ -35,6 +35,8 @@ function registerNativeMenuCommands(vscode, context, sidebar) {
     for (const action of NATIVE_ACTIONS) {
         registerCommand(vscode, context, 'native.' + action, (rowContext) => sidebar.runNativeMenuAction(action, rowContext));
     }
+    // In the host's Copy submenu the same action is titled "SSH Config".
+    registerCommand(vscode, context, 'native.copyHostSshConfig', (rowContext) => sidebar.runNativeMenuAction('copyAsSshConfig', rowContext));
     for (const [name, level] of Object.entries(NATIVE_WARNINGS)) {
         registerCommand(vscode, context, 'native.warning.' + name, (rowContext) => sidebar.runNativeMenuAction('warning', rowContext, level));
     }

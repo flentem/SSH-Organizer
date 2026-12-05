@@ -280,6 +280,16 @@
         "category": "SSH Organizer"
       },
       {
+        "command": "sshOrganizer.native.copyHostSshConfig",
+        "title": "SSH Config",
+        "category": "SSH Organizer"
+      },
+      {
+        "command": "sshOrganizer.native.copyAsSshConfig",
+        "title": "Copy as SSH Config",
+        "category": "SSH Organizer"
+      },
+      {
         "command": "sshOrganizer.native.copyPath",
         "title": "Copy Path",
         "category": "SSH Organizer"
@@ -605,6 +615,11 @@
           "command": "sshOrganizer.native.forwards",
           "when": "webviewId == sshOrganizer && webviewSection == sshOrganizerRow && sshOrganizerKind == host",
           "group": "3_organize@7"
+        },
+        {
+          "command": "sshOrganizer.native.copyAsSshConfig",
+          "when": "webviewId == sshOrganizer && webviewSection == sshOrganizerRow && sshOrganizerKind == group",
+          "group": "2_copy@1"
         }
       ],
       "sshOrganizer.native.colors": [
@@ -825,6 +840,14 @@
         {
           "command": "sshOrganizer.native.forwards",
           "when": "false"
+        },
+        {
+          "command": "sshOrganizer.native.copyHostSshConfig",
+          "when": "false"
+        },
+        {
+          "command": "sshOrganizer.native.copyAsSshConfig",
+          "when": "false"
         }
       ],
       "sshOrganizer.native.copy": [
@@ -839,6 +862,10 @@
         {
           "command": "sshOrganizer.native.copySshCommand",
           "group": "1_copy@3"
+        },
+        {
+          "command": "sshOrganizer.native.copyHostSshConfig",
+          "group": "1_copy@4"
         }
       ],
       "sshOrganizer.native.warnings": [

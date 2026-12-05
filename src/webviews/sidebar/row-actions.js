@@ -3,9 +3,9 @@
 // Webview), the native context menu routing and message validation.
 
 const ROW_ACTIONS = Object.freeze({
-    host: ['openCurrent', 'open', 'openTerminal', 'copyHostname', 'copyAlias', 'copySshCommand', 'openLink', 'runCommand', 'startForward', 'editHost', 'duplicateHost', 'notes', 'commands', 'forwards', 'addFolder', 'move', 'favorite', 'rename', 'color', 'forgetHost', 'deleteHost'],
+    host: ['openCurrent', 'open', 'openTerminal', 'copyHostname', 'copyAlias', 'copySshCommand', 'copyAsSshConfig', 'openLink', 'runCommand', 'startForward', 'editHost', 'duplicateHost', 'notes', 'commands', 'forwards', 'addFolder', 'move', 'favorite', 'rename', 'color', 'forgetHost', 'deleteHost'],
     folder: ['openCurrent', 'open', 'openTerminal', 'copyPath', 'color', 'removeFolder'],
-    group: ['addGroup', 'rename', 'color', 'warning', 'deleteGroup'],
+    group: ['addGroup', 'rename', 'copyAsSshConfig', 'color', 'warning', 'deleteGroup'],
     recent: ['clearRecent'],
 });
 
@@ -14,9 +14,9 @@ const ROW_ACTIONS = Object.freeze({
  * every selected row type supports; the extension checks this again.
  */
 const BULK_ROW_ACTIONS = Object.freeze({
-    host: ['open', 'openTerminal', 'move', 'favorite', 'color', 'forgetHost', 'deleteHost'],
+    host: ['open', 'openTerminal', 'move', 'favorite', 'copyAsSshConfig', 'color', 'forgetHost', 'deleteHost'],
     folder: ['open', 'openTerminal', 'color', 'removeFolder'],
-    group: ['color', 'deleteGroup'],
+    group: ['copyAsSshConfig', 'color', 'deleteGroup'],
 });
 
 /** At most this many rows can be changed with one multi-selection action. */

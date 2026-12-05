@@ -823,3 +823,38 @@ test('port forwards: saved by form and started in a terminal, with a browser sho
         }
     });
 });
+
+test('a group (with subgroups) is copied as SSH config without personal key paths', async () => {
+    await withTempDir(async (directory) => {
+        const config = path.join(directory, 'config');
+        fs.writeFileSync(config, [
+            'Host web', '    HostName web.example.com', '    User deploy', '    IdentityFile ~/.ssh/personal', '    ProxyJump bastion',
+            'Host db', '    HostName db.example.com', '    Port 2222',
+            'Host other', '    HostName other.example.com', '',
+        ].join('\n'));
+        const client = openWindow(config);
+        try {
+            await client.app.updateOrganizer((organizer) => {
+                organizer.groups.push({ id: 'acme', name: 'Acme' }, { id: 'prod', name: 'Production', parent: 'acme' });
+                organizer.hosts.web = { group: 'prod' };
+                organizer.hosts.db = { group: 'acme' };
+            });
+            await client.sidebar.receive({ type: 'action', action: 'copyAsSshConfig', id: JSON.stringify(['group', 'acme', '']) });
+            await client.waitFor(() => client.clipboard.text, 'copied');
+            assert.equal(client.clipboard.text, [
+                '# Exported from SSH Organizer. Add IdentityFile lines for your own keys.',
+                '',
+                '# Acme',
+                'Host db', '    HostName db.example.com', '    Port 2222',
+                '',
+                '# Acme / Production',
+                'Host web', '    HostName web.example.com', '    User deploy', '    ProxyJump bastion',
+                '',
+            ].join('\n'));
+            assert.ok(!client.clipboard.text.includes('personal'));
+            assert.match(client.shown.statusBar, /Copied 2 hosts as SSH config/);
+        } finally {
+            client.dispose();
+        }
+    });
+});

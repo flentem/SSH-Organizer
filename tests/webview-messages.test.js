@@ -113,7 +113,7 @@ test('bulk messages: every row must exist and support the action', async () => {
         ['bulk', 'color', [{ type: 'host', host: 'example' }, { type: 'folder', host: 'example', folder: '/www' }, { type: 'group', id: 'g' }], '#ff0000'],
     ]);
     assert.equal(webview.messages.filter((m) => m.type === 'formResult' && m.ok).length, 2);
-    assert.deepEqual(webview.messages.find((m) => m.type === 'data').bulkActions.group, ['color', 'deleteGroup']);
+    assert.deepEqual(webview.messages.find((m) => m.type === 'data').bulkActions.group, ['copyAsSshConfig', 'color', 'deleteGroup']);
 });
 
 test('group drag messages: only group rows and known positions', async () => {

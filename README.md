@@ -24,7 +24,7 @@ SSH Organizer works with the SSH configuration you already have. Connections sti
 - **Open in terminal.** Need to run one command? Open an `ssh` session in VS Code's terminal instead of a full remote window, optionally straight into a project folder.
 - **Saved commands.** Keep one-click commands per server (restart a service, tail a log) and run them in a terminal.
 - **Port forwards.** Save tunnels to a server's database or admin panel and start them with one click.
-- **Copy details.** Copy a hostname, alias, folder path or a ready-to-use `ssh` command to share with a colleague.
+- **Copy details.** Copy a hostname, alias, folder path or a ready-to-use `ssh` command, or a whole group as SSH config to share with a colleague.
 - **Find hosts by typing.** Click in the list and start typing a name, like in a file explorer: `w` jumps to the first host starting with "w", `web-0` narrows it down. Arrow keys move through the list.
 - **Select several at once.** Ctrl/Cmd+click or Shift+click to move, color, favorite or delete several hosts in one go, or drag them all at once.
 - **Drag and drop.** Drag a host onto another host to create a group, onto a group to move it there, or along the guide lines to move it up or down a level. Drag groups to reorder or nest them.

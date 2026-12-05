@@ -5,6 +5,7 @@ const crypto = require('crypto');
 const grouping = require('../organization/grouping');
 const { requireColorOrNull } = require('../organization/user-input');
 const { executeCommand, confirmModal } = require('./command-helpers');
+const { formatAsSshConfig } = require('./copy-commands');
 
 /** Opening more windows or terminals than this at once asks first. */
 const OPEN_WITHOUT_ASKING = 5;
@@ -66,6 +67,13 @@ function createBulkActionHandler(vscode, app, hosts) {
         },
 
         deleteHost: (nodes) => hosts.deleteHosts(hostAliases(nodes)),
+
+        async copyAsSshConfig(nodes) {
+            const { text, count } = formatAsSshConfig(app, nodes);
+            if (!count) throw new Error('No hosts with connection details to copy');
+            await vscode.env.clipboard.writeText(text);
+            vscode.window.setStatusBarMessage('$(check) Copied ' + count + ' hosts as SSH config', 3000);
+        },
 
         async removeFolder(nodes) {
             await app.updateOrganizer((organizer) => {
