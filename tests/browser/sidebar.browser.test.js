@@ -342,6 +342,18 @@ test('sidebar Webview behaviour at 320px', { skip: skipReason }, async (t) => {
         await page.getByRole('button', { name: 'Cancel' }).click();
     });
 
+    await t.test('groups get a connection warning from their menu and show its icon', async () => {
+        await sendRows([{ ...group('prod', [host('web', 'prod')]), warning: 'danger' }, group('test', [])]);
+        assert.equal(await page.locator('.row.group', { hasText: 'prod' }).locator('.warning-indicator.danger').count(), 1);
+        assert.equal(await page.locator('.row.group', { hasText: 'test' }).locator('.warning-indicator').count(), 0);
+        await clearMessages();
+        await page.locator('.row.group', { hasText: 'test' }).click({ button: 'right', modifiers: ['Alt'] });
+        await page.getByRole('button', { name: 'Connection warning' }).click();
+        await page.locator('.menu.sub button', { hasText: 'Caution (yellow)' }).click();
+        assert.deepEqual((await messages()).filter((m) => m.type === 'form'), [{ type: 'form', action: 'warning', id: 'test', value: 'caution' }]);
+        await emit(page, { type: 'formResult', ok: true });
+    });
+
     await t.test('typing selects matching rows, like a file explorer', async () => {
         const folder = { id: 'f', key: 'f', type: 'folder', label: '/srv/shop.example.com', children: [] };
         const web = { ...host('web-01', 'acme'), children: [folder] };

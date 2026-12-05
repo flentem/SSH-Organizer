@@ -347,6 +347,20 @@ main {
     min-height: 80px;
 }
 
+/* Warning icon after the name of groups with a connection warning. */
+.warning-indicator {
+    width: 13px;
+    height: 13px;
+}
+
+.warning-indicator.caution {
+    color: var(--vscode-charts-yellow, #facc15);
+}
+
+.warning-indicator.danger {
+    color: var(--vscode-charts-red, #f87171);
+}
+
 /* Small icon after the name of hosts that have a note; the note is in the tooltip. */
 .note-indicator {
     width: 12px;

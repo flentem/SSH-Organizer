@@ -372,6 +372,21 @@
         "category": "SSH Organizer"
       },
       {
+        "command": "sshOrganizer.native.warning.none",
+        "title": "None",
+        "category": "SSH Organizer"
+      },
+      {
+        "command": "sshOrganizer.native.warning.caution",
+        "title": "Caution (yellow banner)",
+        "category": "SSH Organizer"
+      },
+      {
+        "command": "sshOrganizer.native.warning.danger",
+        "title": "Danger (red banner)",
+        "category": "SSH Organizer"
+      },
+      {
         "command": "sshOrganizer.newHost",
         "title": "Add New SSH Host",
         "category": "SSH Organizer"
@@ -415,6 +430,10 @@
       {
         "id": "sshOrganizer.native.copy",
         "label": "Copy"
+      },
+      {
+        "id": "sshOrganizer.native.warnings",
+        "label": "Connection Warning"
       }
     ],
     "menus": {
@@ -518,6 +537,11 @@
           "command": "sshOrganizer.native.notes",
           "when": "webviewId == sshOrganizer && webviewSection == sshOrganizerRow && sshOrganizerKind == host",
           "group": "3_organize@5"
+        },
+        {
+          "submenu": "sshOrganizer.native.warnings",
+          "when": "webviewId == sshOrganizer && webviewSection == sshOrganizerRow && sshOrganizerKind == group",
+          "group": "4_color@2"
         }
       ],
       "sshOrganizer.native.colors": [
@@ -710,6 +734,18 @@
         {
           "command": "sshOrganizer.native.notes",
           "when": "false"
+        },
+        {
+          "command": "sshOrganizer.native.warning.none",
+          "when": "false"
+        },
+        {
+          "command": "sshOrganizer.native.warning.caution",
+          "when": "false"
+        },
+        {
+          "command": "sshOrganizer.native.warning.danger",
+          "when": "false"
         }
       ],
       "sshOrganizer.native.copy": [
@@ -724,6 +760,20 @@
         {
           "command": "sshOrganizer.native.copySshCommand",
           "group": "1_copy@3"
+        }
+      ],
+      "sshOrganizer.native.warnings": [
+        {
+          "command": "sshOrganizer.native.warning.none",
+          "group": "1_level@1"
+        },
+        {
+          "command": "sshOrganizer.native.warning.caution",
+          "group": "1_level@2"
+        },
+        {
+          "command": "sshOrganizer.native.warning.danger",
+          "group": "1_level@3"
         }
       ]
     },

@@ -4,6 +4,7 @@
 const crypto = require('crypto');
 const grouping = require('../organization/grouping');
 const { isValidHostAlias } = require('../ssh/hosts');
+const { WARNING_LEVELS } = require('../organization/snapshot');
 const {
     HEX_COLOR,
     requireGroupName,
@@ -71,6 +72,12 @@ function createOrganizationFormHandlers(app) {
         async color(node, value) {
             const color = requireColorOrNull(value) || undefined;
             await app.updateOrganizer((organizer) => grouping.setNodeColor(organizer, node, color));
+        },
+
+        /** Set or clear a group's connection warning. */
+        async warning(node, value) {
+            if (value !== null && !WARNING_LEVELS.includes(value)) throw new Error('Unknown warning level');
+            await app.updateOrganizer((organizer) => grouping.setGroupWarning(organizer, node.id, value));
         },
 
         /** Save a host's note and link; empty values remove them. */

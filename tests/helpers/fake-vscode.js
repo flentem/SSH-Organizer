@@ -69,6 +69,7 @@ function createFakeVscode({ userSettings = {}, workspaceSettings = {}, workspace
     const terminals = [];
     const clipboard = { text: '' };
     const quickPicks = [];
+    const statusBarItems = [];
 
     const configuration = (section) => ({
         get(key, defaultValue) {
@@ -99,6 +100,10 @@ function createFakeVscode({ userSettings = {}, workspaceSettings = {}, workspace
         },
         ViewColumn: { One: 1 },
         QuickPickItemKind: { Separator: -1, Default: 0 },
+        StatusBarAlignment: { Left: 1, Right: 2 },
+        ThemeColor: class ThemeColor {
+            constructor(id) { this.id = id; }
+        },
         ConfigurationTarget: { Global: 1 },
         workspace: {
             workspaceFolders,
@@ -132,6 +137,11 @@ function createFakeVscode({ userSettings = {}, workspaceSettings = {}, workspace
                     triggerButton(item, button) { handlers.button?.({ item, button }); },
                 };
                 return quickPick;
+            },
+            createStatusBarItem(id, alignment, priority) {
+                const item = { id, alignment, priority, text: '', visible: false, show() { this.visible = true; }, hide() { this.visible = false; }, dispose() { this.disposed = true; } };
+                statusBarItems.push(item);
+                return item;
             },
             createTerminal(options) {
                 const terminal = { options, shown: false, show() { this.shown = true; } };
@@ -186,7 +196,7 @@ function createFakeVscode({ userSettings = {}, workspaceSettings = {}, workspace
         return webview;
     }
 
-    return { vscode, commands, dialogs, shown, views, panels, openedExternal, terminals, clipboard, quickPicks, showSidebar };
+    return { vscode, commands, dialogs, shown, views, panels, openedExternal, terminals, clipboard, quickPicks, statusBarItems, showSidebar };
 }
 
 /**

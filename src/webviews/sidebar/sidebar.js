@@ -189,6 +189,13 @@
         const chevron = createElement('span', 'chev');
         if (row.children.length) chevron.append(sidebar.icon(expanded ? 'down' : 'right'));
         element.append(chevron, rowIcon(row), createElement('span', 'label', row.label));
+        if (row.warning) {
+            const warningIcon = sidebar.icon('warning');
+            warningIcon.classList.add('warning-indicator', row.warning);
+            warningIcon.setAttribute('aria-label', row.warning === 'danger' ? 'Danger: connection warning' : 'Caution: connection warning');
+            element.title += '\n\nConnection warning: ' + (row.warning === 'danger' ? 'danger' : 'caution');
+            element.append(warningIcon);
+        }
         if (row.note) {
             const noteIcon = sidebar.icon('note');
             noteIcon.classList.add('note-indicator');

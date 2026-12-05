@@ -14,6 +14,7 @@
         openTerminal: 'Open in terminal',
         openLink: 'Open link',
         notes: 'Notes and link',
+        warning: 'Connection warning',
         editHost: 'Edit SSH connection',
         duplicateHost: 'Duplicate connection',
         addFolder: 'Add remote folder',
@@ -39,6 +40,7 @@
         openTerminal: 'terminal',
         openLink: 'link',
         notes: 'note',
+        warning: 'warning',
         editHost: 'edit',
         duplicateHost: 'copy',
         addFolder: 'add',
@@ -164,6 +166,17 @@
             });
         }
 
+        /** Warning levels for groups; windows connected to their hosts show a banner. */
+        function warningItems(node) {
+            const levels = [['None', null, ''], ['Caution (yellow)', 'caution', 'var(--vscode-charts-yellow, #facc15)'], ['Danger (red)', 'danger', 'var(--vscode-charts-red, #f87171)']];
+            return levels.map(([label, level, color]) => {
+                const icon = sidebar.icon('warning');
+                if (color) icon.style.color = color;
+                else icon.style.opacity = '0.4';
+                return { label, leading: icon, checked: (node.warning || null) === level, run: () => postForm('warning', node, level) };
+            });
+        }
+
         function copyItems(node, actions) {
             return actions.map((action) => ({
                 label: ACTION_LABELS[action],
@@ -219,6 +232,7 @@
 
         function createMenuItem(action, node) {
             if (action === 'color') return createSubmenuItem(ACTION_LABELS.color, ACTION_ICONS.color, () => colorItems(node));
+            if (action === 'warning') return createSubmenuItem(ACTION_LABELS.warning, ACTION_ICONS.warning, () => warningItems(node));
             const button = createElement('button');
             if (action === 'deleteHost') button.classList.add('danger');
             button.append(sidebar.icon(ACTION_ICONS[action]), document.createTextNode(ACTION_LABELS[action]));

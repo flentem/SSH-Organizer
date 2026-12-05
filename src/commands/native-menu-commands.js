@@ -23,6 +23,9 @@ const NATIVE_COLORS = {
     custom: 'custom',
 };
 
+/** Connection warning submenu entries for groups. */
+const NATIVE_WARNINGS = { none: null, caution: 'caution', danger: 'danger' };
+
 /**
  * @param {typeof import('vscode')} vscode
  * @param {import('vscode').ExtensionContext} context
@@ -32,9 +35,12 @@ function registerNativeMenuCommands(vscode, context, sidebar) {
     for (const action of NATIVE_ACTIONS) {
         registerCommand(vscode, context, 'native.' + action, (rowContext) => sidebar.runNativeMenuAction(action, rowContext));
     }
+    for (const [name, level] of Object.entries(NATIVE_WARNINGS)) {
+        registerCommand(vscode, context, 'native.warning.' + name, (rowContext) => sidebar.runNativeMenuAction('warning', rowContext, level));
+    }
     for (const [name, color] of Object.entries(NATIVE_COLORS)) {
         registerCommand(vscode, context, 'native.color.' + name, (rowContext) => sidebar.runNativeMenuAction('color', rowContext, color));
     }
 }
 
-module.exports = { registerNativeMenuCommands, NATIVE_ACTIONS, NATIVE_COLORS };
+module.exports = { registerNativeMenuCommands, NATIVE_ACTIONS, NATIVE_COLORS, NATIVE_WARNINGS };

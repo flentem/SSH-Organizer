@@ -28,6 +28,7 @@ const { registerCopyCommands } = require('./commands/copy-commands');
 const { registerQuickConnect } = require('./commands/quick-connect');
 const { createBulkActionHandler } = require('./commands/bulk-actions');
 const { hostAliasFromRemoteUri, isValidIdentityFile } = require('./ssh/hosts');
+const { createConnectionWarning } = require('./connection-warning');
 const { version } = require('../package.json');
 
 /** @param {import('vscode').ExtensionContext} context */
@@ -94,6 +95,7 @@ function activate(context) {
             settingsPanel.update();
         }),
         vscode.window.registerWebviewViewProvider(VIEW_ID, sidebar),
+        createConnectionWarning(vscode, app),
         vscode.workspace.onDidChangeConfiguration((event) => {
             if (event.affectsConfiguration('sshOrganizer.sync.interval')) syncController.startTimer();
             if (event.affectsConfiguration('remote.SSH.configFile')) app.reloadSshConfig();

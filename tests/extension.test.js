@@ -567,3 +567,50 @@ test('host forms set key file and jump host locally; they are never synchronized
         }
     });
 });
+
+test('windows connected to a host in a group with a warning show a colored banner', async () => {
+    const globalStorage = new Map([['organizer', {
+        groups: [{ id: 'acme', name: 'Acme' }, { id: 'prod', name: 'Production', parent: 'acme' }],
+        hosts: { 'web-1': { group: 'prod', label: 'Web 1' } },
+    }]]);
+    const client = activateExtension({
+        globalStorage,
+        workspaceFolders: [{ uri: { scheme: 'vscode-remote', authority: 'ssh-remote+web-1', path: '/var/www' } }],
+    });
+    try {
+        client.showSidebar();
+        const banner = client.statusBarItems.find((item) => item.id === 'sshOrganizer.connectionWarning');
+        assert.equal(banner.visible, false, 'no warning set yet');
+
+        const prodRow = JSON.stringify(['group', 'prod', '']);
+        await client.views.sshOrganizer.runNativeMenuAction('warning', {
+            webview: 'sshOrganizer', webviewSection: 'sshOrganizerRow', sshOrganizerKind: 'group', sshOrganizerNode: prodRow,
+        }, 'danger');
+        assert.equal(banner.visible, true);
+        assert.equal(banner.text, '$(warning) Danger: Acme / Production');
+        assert.equal(banner.backgroundColor.id, 'statusBarItem.errorBackground');
+        assert.match(banner.tooltip, /Connected to Web 1 in Acme \/ Production/);
+
+        // Inherited from a parent group, and cleared again.
+        const { app } = client.views.sshOrganizer;
+        await app.updateOrganizer((organizer) => {
+            delete organizer.groups[1].warning;
+            organizer.groups[0].warning = 'caution';
+        });
+        assert.equal(banner.text, '$(warning) Caution: Acme');
+        assert.equal(banner.backgroundColor.id, 'statusBarItem.warningBackground');
+        await app.updateOrganizer((organizer) => { delete organizer.groups[0].warning; });
+        assert.equal(banner.visible, false);
+    } finally {
+        client.dispose();
+    }
+});
+
+test('local windows have no connection warning banner', () => {
+    const client = activateExtension();
+    try {
+        assert.equal(client.statusBarItems.length, 0);
+    } finally {
+        client.dispose();
+    }
+});

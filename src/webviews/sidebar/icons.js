@@ -19,6 +19,7 @@
         connect: '<path d="m8 5 7 7-7 7m7-7H3"/>',
         more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
         add: '<path d="M3 6h7l2 3h9v11H3zM12 11v6m-3-3h6"/>',
+        warning: '<path d="M12 3 2 20h20z"/><path d="M12 10v4m0 3v.5"/>',
         note: '<path d="M5 3h10l4 4v14H5z"/><path d="M9 12h6m-6 4h4"/>',
         link: '<path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1"/><path d="M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/>',
         copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/>',

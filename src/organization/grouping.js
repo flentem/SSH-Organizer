@@ -147,7 +147,32 @@ function setNodeColor(organizer, node, color) {
     if (color) metadata.folderColors.push({ path: node.folder, color });
 }
 
+/**
+ * The connection warning that applies to a host: the nearest group up the hierarchy that
+ * has one. @returns {{ level: 'caution' | 'danger', group: object } | null}
+ */
+function connectionWarningFor(organizer, alias) {
+    const seen = new Set();
+    let group = findGroup(organizer, organizer.hosts[alias]?.group);
+    while (group && !seen.has(group.id)) {
+        seen.add(group.id);
+        if (group.warning) return { level: group.warning, group };
+        group = group.parent ? findGroup(organizer, group.parent) : null;
+    }
+    return null;
+}
+
+/** Set (`caution`/`danger`) or clear (null) a group's connection warning. */
+function setGroupWarning(organizer, groupId, level) {
+    const group = findGroup(organizer, groupId);
+    if (!group) return;
+    if (level) group.warning = level;
+    else delete group.warning;
+}
+
 module.exports = {
+    connectionWarningFor,
+    setGroupWarning,
     UNNAMED_GROUP,
     ensureHost,
     findGroup,

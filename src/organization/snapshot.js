@@ -28,7 +28,10 @@ const LIMITS = Object.freeze({
     linkLength: 2048,
 });
 
-const GROUP_FIELDS = ['id', 'name', 'parent', 'color', 'automatic'];
+const GROUP_FIELDS = ['id', 'name', 'parent', 'color', 'automatic', 'warning'];
+
+/** Connection warning levels of a group, shown in windows connected to its hosts. */
+const WARNING_LEVELS = ['caution', 'danger'];
 const HOST_FIELDS = ['group', 'color', 'favorite', 'label', 'folders', 'folderColors', 'note', 'link'];
 
 /** Hex colors, plus the theme color names written by early versions. */
@@ -69,6 +72,7 @@ function isValidGroup(group) {
         && isSafeText(group.name, LIMITS.nameLength) && group.name !== ''
         && isOptional(group.automatic, (value) => typeof value === 'boolean')
         && isValidColor(group.color)
+        && isOptional(group.warning, (value) => WARNING_LEVELS.includes(value))
         && (group.parent === null || isOptional(group.parent, (value) => isSafeText(value, LIMITS.idLength)));
 }
 
@@ -167,4 +171,4 @@ function hashSnapshot(value) {
     return crypto.createHash('sha256').update(JSON.stringify(canonicalize(value))).digest('hex');
 }
 
-module.exports = { LIMITS, validateSnapshot, hashSnapshot, isValidColor, isValidRemoteFolder, isValidNote, isValidLink };
+module.exports = { LIMITS, WARNING_LEVELS, validateSnapshot, hashSnapshot, isValidColor, isValidRemoteFolder, isValidNote, isValidLink };

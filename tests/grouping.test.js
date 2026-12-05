@@ -82,3 +82,22 @@ test('colors can be set and cleared for groups, hosts and folders', () => {
     setNodeColor(organizer, { type: 'folder', host: 'a', folder: '/srv' }, undefined);
     assert.deepEqual(organizer.hosts.a.folderColors, []);
 });
+
+test('connection warnings: nearest group up the hierarchy wins; validated in snapshots', () => {
+    const { connectionWarningFor, setGroupWarning } = require('../src/organization/grouping');
+    const { validateSnapshot } = require('../src/organization/snapshot');
+    const organizer = {
+        groups: [{ id: 'acme', name: 'Acme', warning: 'caution' }, { id: 'prod', name: 'Production', parent: 'acme' }, { id: 'home', name: 'Home' }],
+        hosts: { web: { group: 'prod' }, nas: { group: 'home' }, loose: {} },
+    };
+    assert.equal(connectionWarningFor(organizer, 'web').level, 'caution', 'inherited from Acme');
+    setGroupWarning(organizer, 'prod', 'danger');
+    assert.deepEqual(connectionWarningFor(organizer, 'web'), { level: 'danger', group: organizer.groups[1] });
+    assert.equal(connectionWarningFor(organizer, 'nas'), null);
+    assert.equal(connectionWarningFor(organizer, 'loose'), null);
+    setGroupWarning(organizer, 'prod', null);
+    assert.equal(Object.hasOwn(organizer.groups[1], 'warning'), false);
+
+    assert.equal(validateSnapshot({ groups: organizer.groups, hosts: {}, targets: {} }).groups[0].warning, 'caution');
+    assert.throws(() => validateSnapshot({ groups: [{ id: 'g', name: 'G', warning: 'red' }], hosts: {}, targets: {} }), /Invalid group/);
+});

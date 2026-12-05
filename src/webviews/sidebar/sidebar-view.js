@@ -101,9 +101,9 @@ class SidebarViewProvider {
      * Handle a command from VS Code's native context menu on a row.
      * @param {string} action
      * @param {object} context the `data-vscode-context` of the row, supplied by VS Code
-     * @param {string | null} [colorValue] for color commands
+     * @param {string | null} [value] for color and warning commands
      */
-    async runNativeMenuAction(action, context, colorValue) {
+    async runNativeMenuAction(action, context, value) {
         const fromThisView = this.view
             && context?.webview === VIEW_ID
             && context.webviewSection === 'sshOrganizerRow'
@@ -112,8 +112,9 @@ class SidebarViewProvider {
         const node = this.nodesById.get(context.sshOrganizerNode);
         if (!node || context.sshOrganizerKind !== node.type || !rowSupportsAction(node, action)) return;
 
-        if (action === 'color' && colorValue !== 'custom') {
-            await this.handlers.submitForm('color', node, colorValue);
+        // Color and warning entries carry their value; "custom" color opens the HEX form.
+        if ((action === 'color' && value !== 'custom') || action === 'warning') {
+            await this.handlers.submitForm(action, node, value ?? null);
             return;
         }
         if (ROW_FORM_ACTIONS.includes(action)) {

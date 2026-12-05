@@ -12,6 +12,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - **Multi-select:** Ctrl/Cmd+click, Shift+click, Shift+arrow keys and Ctrl/Cmd+A select several rows. The context menu then offers only the actions that work for every selected row, for example moving, coloring or deleting several hosts at once. Destructive actions ask once for the whole selection.
 - **Notes and links per host:** add a note (for example the customer contact or what runs on the server) and a web link (for example its admin panel). Notes show in the host's tooltip and are searchable; **Open link** opens the link in your browser. Both are synchronized, encrypted. Computers that still run an older version ignore them and drop them when they publish, so update all your computers.
 - **Key file and jump host** in the add, edit and duplicate host forms. Pick the SSH key with **Browse…**, and choose a jump host from your existing hosts. Both are written to this computer's SSH configuration only and are never synchronized. Editing a host only changes these lines when you change them.
+- **Connection warnings:** mark a group as *Caution* or *Danger* (for example "Production") from its context menu. Windows connected to its hosts, including hosts in its subgroups, show a yellow or red banner at the left of the status bar. The setting is synchronized.
 
 ## [0.1.1] - 2026-12-05
 

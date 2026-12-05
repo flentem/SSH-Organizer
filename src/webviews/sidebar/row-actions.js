@@ -5,7 +5,7 @@
 const ROW_ACTIONS = Object.freeze({
     host: ['openCurrent', 'open', 'openTerminal', 'copyHostname', 'copyAlias', 'copySshCommand', 'openLink', 'editHost', 'duplicateHost', 'notes', 'addFolder', 'move', 'favorite', 'rename', 'color', 'forgetHost', 'deleteHost'],
     folder: ['openCurrent', 'open', 'openTerminal', 'copyPath', 'color', 'removeFolder'],
-    group: ['addGroup', 'rename', 'color', 'deleteGroup'],
+    group: ['addGroup', 'rename', 'color', 'warning', 'deleteGroup'],
     recent: ['clearRecent'],
 });
 
@@ -23,7 +23,7 @@ const BULK_ROW_ACTIONS = Object.freeze({
 const MAX_BULK_ROWS = 500;
 
 /** Row actions completed through a sidebar form; the form posts a `form` message. */
-const ROW_FORM_ACTIONS = Object.freeze(['addGroup', 'rename', 'addFolder', 'move', 'color', 'editHost', 'duplicateHost', 'notes']);
+const ROW_FORM_ACTIONS = Object.freeze(['addGroup', 'rename', 'addFolder', 'move', 'color', 'editHost', 'duplicateHost', 'notes', 'warning']);
 
 /** Forms opened from the toolbar, not bound to a row. */
 const TOOLBAR_FORM_ACTIONS = Object.freeze(['addGroup', 'newHost']);

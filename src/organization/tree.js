@@ -162,6 +162,7 @@ function buildSidebarRows({ organizer, catalog, filter, preferences, recentHosts
             sshOptions: isHost ? pickSshOptions(catalog.localOptions?.[node.host]) : undefined,
             missing: isHost && !catalog.localAliases.has(node.host) && Boolean(catalog.remoteTargets[node.host]),
             color: resolveColor(organizer, node, preferences.inheritColors),
+            warning: node.type === 'group' ? organizer.groups.find((group) => group.id === node.id)?.warning : undefined,
             groupId,
             children: childrenOf(node).map((child) => buildRow(child, depth + 1)).filter(Boolean),
         };
