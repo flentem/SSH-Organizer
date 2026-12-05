@@ -888,3 +888,45 @@ test('tags: saved with the notes form and added or removed for several hosts', a
         }
     });
 });
+
+test('reachability check: off by default; when on, marks hosts whose SSH port does not answer', async () => {
+    const net = require('net');
+    const server = net.createServer((socket) => socket.destroy());
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const openPort = server.address().port;
+    const closed = net.createServer();
+    await new Promise((resolve) => closed.listen(0, '127.0.0.1', resolve));
+    const closedPort = closed.address().port;
+    await new Promise((resolve) => closed.close(resolve));
+    try {
+        await withTempDir(async (directory) => {
+            const config = path.join(directory, 'config');
+            fs.writeFileSync(config, [
+                `Host up\n    HostName 127.0.0.1\n    Port ${openPort}`,
+                `Host down\n    HostName 127.0.0.1\n    Port ${closedPort}`,
+                `Host behind\n    HostName 127.0.0.1\n    Port ${closedPort}\n    ProxyJump up`, '',
+            ].join('\n'));
+            const client = openWindow(config);
+            const rows = () => client.sidebar.messages.filter((m) => m.type === 'data').at(-1).rows;
+            const statusOf = (alias) => rows().find((row) => row.alias === alias).reachable;
+            try {
+                await client.app.reachability.checkNow();
+                assert.equal(statusOf('up'), undefined, 'nothing is checked while the setting is off');
+
+                await client.settingsRequest({ type: 'savePreferences', value: { ...client.app.store.readPreferences(), checkReachability: true } });
+                await client.app.reachability.checkNow();
+                client.app.notifyChanged();
+                assert.equal(statusOf('up'), 'up');
+                assert.equal(statusOf('down'), 'down');
+                assert.equal(statusOf('behind'), undefined, 'hosts behind a jump host are skipped');
+
+                await client.settingsRequest({ type: 'savePreferences', value: { ...client.app.store.readPreferences(), checkReachability: false } });
+                assert.equal(statusOf('down'), undefined);
+            } finally {
+                client.dispose();
+            }
+        });
+    } finally {
+        server.close();
+    }
+});

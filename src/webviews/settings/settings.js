@@ -47,6 +47,7 @@
         expandGroups: true,
         showTooltips: true,
         showGuides: true,
+        checkReachability: false,
     };
 
     const PAGES = [
@@ -356,6 +357,8 @@
             'The hosts you connected to last. Kept on this computer only.');
         const rememberFolders = addCheckbox(connection, 'Automatically remember opened remote folders', current.rememberFolders !== false);
         const expandGroups = addCheckbox(connection, 'Expand newly created groups', current.expandGroups !== false);
+        const checkReachability = addCheckbox(connection, 'Check whether servers are reachable', current.checkReachability === true,
+            'Every minute, tries to open a connection to each server\'s SSH port (without logging in) and marks servers that do not answer with a red dot. Off by default because it connects to your servers.');
         connection.append(primaryButton('Save preferences', 'gear', () => savePreferences({
             defaultWindow: defaultWindow.value,
             doubleClickToConnect: doubleClick.checked,
@@ -363,6 +366,7 @@
             showRecent: showRecent.checked,
             rememberFolders: rememberFolders.checked,
             expandGroups: expandGroups.checked,
+            checkReachability: checkReachability.checked,
         })));
 
         const sshConfig = addSection('SSH configuration');

@@ -398,6 +398,17 @@ main {
     box-shadow: 0 0 0 1.5px var(--vscode-sideBar-background, #181818);
 }
 
+.down-dot {
+    position: absolute;
+    left: -2px;
+    bottom: -1px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--vscode-charts-red, #f87171);
+    box-shadow: 0 0 0 1.5px var(--vscode-sideBar-background, #181818);
+}
+
 /* The note and warning icons make way for the row buttons on hover and focus. */
 .row:hover .note-indicator,
 .row:focus-within .note-indicator,
@@ -444,6 +455,16 @@ main {
 .hover-open {
     margin-top: 2px;
     color: var(--vscode-charts-green, #4ade80);
+}
+
+.hover-reachable {
+    margin-top: 2px;
+    color: var(--vscode-charts-green, #4ade80);
+}
+
+.hover-unreachable {
+    margin-top: 2px;
+    color: var(--vscode-charts-red, #f87171);
 }
 
 .hover-time {

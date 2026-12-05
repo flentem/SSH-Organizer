@@ -26,6 +26,8 @@ class OrganizerApp {
         this.sync = undefined;
         /** @type {ReturnType<import('./open-windows').createOpenWindowTracker> | undefined} assigned during activation */
         this.openWindows = undefined;
+        /** @type {ReturnType<import('./reachability').createReachabilityChecker> | undefined} assigned during activation */
+        this.reachability = undefined;
         /** @type {ReturnType<import('./sync/engine').createSyncEngine>} assigned during activation */
         this.syncEngine = undefined;
         this.changeListeners = new Set();

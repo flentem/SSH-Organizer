@@ -73,6 +73,7 @@ class SidebarViewProvider {
             recentHosts: this.app.store.readRecentHosts(),
             lastConnected: this.app.store.readLastConnected(),
             openAliases: new Set(this.app.openWindows ? this.app.openWindows.openWindows().keys() : []),
+            reachability: (alias) => this.app.reachability?.statusOf(alias),
         });
         this.nodesById = nodesById;
         this.post({

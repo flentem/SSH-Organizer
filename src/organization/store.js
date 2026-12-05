@@ -44,6 +44,7 @@ const DEFAULT_PREFERENCES = Object.freeze({
     expandGroups: true,
     showTooltips: true,
     showGuides: true,
+    checkReachability: false,
 });
 
 const DEFAULT_DRAG_SETTINGS = Object.freeze({ grouping: true, dissolve: true });
@@ -54,7 +55,7 @@ const PREFERENCE_CHOICES = Object.freeze({
     defaultWindow: ['current', 'new'],
     contextMenu: ['native', 'custom'],
 });
-const BOOLEAN_PREFERENCES = ['animations', 'doubleClickToConnect', 'favorites', 'showRecent', 'rememberFolders', 'inheritColors', 'expandGroups', 'showTooltips', 'showGuides'];
+const BOOLEAN_PREFERENCES = ['animations', 'doubleClickToConnect', 'favorites', 'showRecent', 'rememberFolders', 'inheritColors', 'expandGroups', 'showTooltips', 'showGuides', 'checkReachability'];
 
 const clone = (value) => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
 

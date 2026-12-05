@@ -23,6 +23,7 @@ SSH Organizer works with the SSH configuration you already have. Connections sti
 - **See what's open.** A green dot marks hosts that already have a VS Code window, and connecting switches to that window.
 - **Open in terminal.** Need to run one command? Open an `ssh` session in VS Code's terminal instead of a full remote window, optionally straight into a project folder.
 - **Saved commands.** Keep one-click commands per server (restart a service, tail a log) and run them in a terminal.
+- **Reachability check (optional).** See at a glance which servers don't answer: a red dot marks them.
 - **Port forwards.** Save tunnels to a server's database or admin panel and start them with one click.
 - **Copy details.** Copy a hostname, alias, folder path or a ready-to-use `ssh` command, or a whole group as SSH config to share with a colleague.
 - **Find hosts by typing.** Click in the list and start typing a name, like in a file explorer: `w` jumps to the first host starting with "w", `web-0` narrows it down. Arrow keys move through the list.
@@ -105,6 +106,7 @@ The cloud icon at the top of the sidebar shows the sync status. Hover over it fo
 
 - **No tracking.** SSH Organizer collects no telemetry or usage data.
 - **No accounts.** There's no sign-up and no SSH Organizer server.
+- **No hidden connections.** SSH Organizer only connects to the sync storage you choose and, if you turn on the reachability check, to your servers' SSH ports.
 - **Your storage, your keys.** Synced data is end-to-end encrypted. Storage passwords and your master key are kept in your operating system's secure credential store.
 - **Good to know:** the organization data on your own computer, and files you export, are **not** encrypted. Treat exported files like any other sensitive configuration.
 

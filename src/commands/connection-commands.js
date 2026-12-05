@@ -122,6 +122,7 @@ function registerConnectionCommands(vscode, context, app, sidebar) {
 
     register('refresh', () => {
         app.reloadSshConfig();
+        if (app.store.readPreferences().checkReachability) app.reachability?.checkNow().catch(() => {});
         app.sync.schedule();
         if (app.sshConfig.warnings.length) vscode.window.showWarningMessage(app.sshConfig.warnings.join('; '));
     });

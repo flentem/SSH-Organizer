@@ -199,6 +199,12 @@
         if (row.children.length) chevron.append(sidebar.icon(expanded ? 'down' : 'right'));
         const icon = createElement('span', 'row-icon');
         icon.append(rowIcon(row));
+        if (row.reachable === 'down') {
+            // Small red dot: the optional reachability check got no answer on the SSH port.
+            const dot = createElement('span', 'down-dot');
+            dot.setAttribute('aria-label', 'Not reachable');
+            icon.append(dot);
+        }
         if (row.openWindow) {
             // Small green dot on the icon: a VS Code window is connected to this host.
             const dot = createElement('span', 'open-dot');

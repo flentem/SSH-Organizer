@@ -23,8 +23,8 @@ The extension has **not** been independently security-audited. The information b
 
 ### What the extension does and does not do
 
-- It never opens SSH connections itself. Connections are made by Microsoft Remote - SSH and your OpenSSH client.
-- It has no telemetry and no account. It sends no data anywhere unless you turn on synchronization.
+- It never opens SSH connections itself. Connections, terminals, saved commands and port forwards use Microsoft Remote - SSH or your own OpenSSH client.
+- It has no telemetry and no account. It makes no network connections of its own, except to the storage you configure for synchronization and, only if you turn it on, the reachability check: a TCP connection to each host's SSH port (and the DNS lookup for it), without sending data or logging in.
 - It never reads private key files or passwords, and never stores or synchronizes them. The host form can write the *path* of a key file (`IdentityFile`) and a jump host (`ProxyJump`) to the local SSH configuration; these are not synchronized.
 
 ### Local data

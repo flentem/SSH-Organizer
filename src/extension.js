@@ -34,6 +34,7 @@ const { hostAliasFromRemoteUri, isValidIdentityFile } = require('./ssh/hosts');
 const { createConnectionWarning } = require('./connection-warning');
 const { warnAboutLegacyExtensions } = require('./legacy-extensions');
 const { createOpenWindowTracker } = require('./open-windows');
+const { createReachabilityChecker } = require('./reachability');
 const { version } = require('../package.json');
 
 /** @param {import('vscode').ExtensionContext} context */
@@ -59,6 +60,7 @@ function activate(context) {
     app.syncEngine = syncEngine;
     app.sync = syncController;
     app.openWindows = createOpenWindowTracker(vscode, app);
+    app.reachability = createReachabilityChecker(app);
 
     const hosts = createHostService(app);
     const formHandlers = {
@@ -86,6 +88,7 @@ function activate(context) {
         testSync: (value) => testSyncSettings(app, value),
         savePreferences: async (value) => {
             await app.store.writePreferences(value);
+            app.reachability.update();
             app.notifyChanged();
         },
         saveDrag: async (value) => {
@@ -100,6 +103,7 @@ function activate(context) {
         settingsPanel,
         syncController,
         app.openWindows,
+        app.reachability,
         app.onDidChange(() => {
             sidebar.render();
             settingsPanel.update();
@@ -123,6 +127,7 @@ function activate(context) {
 
     app.reloadSshConfig();
     warnAboutLegacyExtensions(vscode).catch(() => {});
+    app.reachability.update();
 
     syncEngine.removeLegacySettings().then(
         () => {

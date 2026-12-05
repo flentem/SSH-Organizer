@@ -452,6 +452,17 @@ test('sidebar Webview behaviour at 320px', { skip: skipReason }, async (t) => {
         assert.equal(await page.locator('#q').getAttribute('placeholder'), 'Search hosts, folders, #tags…');
     });
 
+    await t.test('unreachable hosts get a red dot; the hover card says why', async () => {
+        await sendRows([{ ...host('web'), reachable: 'down' }, { ...host('db'), reachable: 'up' }]);
+        assert.equal(await page.locator('.row.host', { hasText: 'web.org' }).locator('.down-dot').count(), 1);
+        assert.equal(await page.locator('.row.host', { hasText: 'db.org' }).locator('.down-dot').count(), 0, 'reachable hosts show nothing extra');
+        await page.mouse.move(300, 600);
+        await page.locator('.row.host', { hasText: 'web.org' }).hover();
+        await page.waitForTimeout(650);
+        assert.match(await page.locator('.hover-unreachable').innerText(), /Not reachable/);
+        await page.mouse.move(300, 600);
+    });
+
     await t.test('typing selects matching rows, like a file explorer', async () => {
         const folder = { id: 'f', key: 'f', type: 'folder', label: '/srv/shop.example.com', children: [] };
         const web = { ...host('web-01', 'acme'), children: [folder] };
