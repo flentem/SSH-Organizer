@@ -34,6 +34,8 @@
         rows: [],
         /** Context-menu actions per row type, provided by the extension host. */
         rowActions: {},
+        /** Actions available when several rows are selected, per row type. */
+        bulkActions: {},
         expanded: new Set(vscode.getState()?.expanded || []),
     };
     let redrawAfterDrag = false;
@@ -43,7 +45,10 @@
 
     const postMessage = (message) => vscode.postMessage(message);
     const postAction = (action, row) => postMessage({ type: 'action', action, id: row?.id });
-    const postForm = (action, row, value) => postMessage({ type: 'form', action, id: row?.id, value });
+    /** Submit a form. For a multi-selection (`row.type === 'bulk'`) it applies to every selected row. */
+    const postForm = (action, row, value) => (row?.type === 'bulk'
+        ? postMessage({ type: 'bulk', action, ids: row.ids, value })
+        : postMessage({ type: 'form', action, id: row?.id, value }));
 
     // ---- Modules ----
 
@@ -80,8 +85,15 @@
             else toggleRow(row);
         },
         toggle: toggleRow,
-        openMenu: (event, row, element) => menus.openFromButton(event, row, element),
+        openMenu: (event, row, element) => openRowMenu(event, row, element),
     });
+
+    /** Open the menu for a row, or the multi-selection menu when the row is part of one. */
+    function openRowMenu(event, row, element) {
+        const selection = keyboard.isSelected(element) ? keyboard.selectedRows() : [];
+        if (selection.length > 1) menus.showBulkMenu(event, selection);
+        else menus.openFromButton(event, row, element);
+    }
 
     function persistViewState() {
         vscode.setState({ expanded: [...state.expanded], q: searchInput.value });
@@ -127,7 +139,7 @@
             );
         }
         if (state.rowActions[row.type]) {
-            buttons.append(iconButton('more', 'More actions (Alt-click for alternative menu)', (event) => menus.openFromButton(event, row, element)));
+            buttons.append(iconButton('more', 'More actions (Alt-click for alternative menu)', (event) => openRowMenu(event, row, element)));
         }
         return buttons;
     }
@@ -174,14 +186,22 @@
         if (row.missing) element.append(createElement('span', 'muted', '↓'));
         element.append(rowButtons(row, element));
 
-        element.onclick = () => {
+        element.onclick = (event) => {
+            // Ctrl/Cmd/Shift+click only changes the selection.
+            if (keyboard.handleModifiedClick(event, element)) return;
             keyboard.select(element);
             toggleRow(row);
         };
         element.ondblclick = () => {
             if (row.type === 'host' && doubleClickConnects()) connectWithDefaultWindow(row);
         };
-        element.oncontextmenu = (event) => menus.handleRowContextMenu(event, row);
+        element.oncontextmenu = (event) => {
+            // Like a file explorer: right-clicking outside the selection selects that row.
+            if (!keyboard.isSelected(element)) keyboard.select(element, false);
+            const selection = keyboard.selectedRows();
+            if (selection.length > 1) menus.showBulkMenu(event, selection);
+            else menus.handleRowContextMenu(event, row);
+        };
 
         if (row.type === 'host') {
             const groupTarget = createElement('span', 'group-drop-icon');
@@ -318,6 +338,7 @@
             state.rows = message.rows;
             state.settings = message.settings || {};
             state.rowActions = message.rowActions || {};
+            state.bulkActions = message.bulkActions || {};
             applyPreferences();
             renderSyncStatus(message.status);
             draw();

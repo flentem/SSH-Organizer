@@ -54,6 +54,19 @@
         copyPath: 'copy',
     };
 
+    /** Labels used when an action applies to several selected rows. */
+    const BULK_LABELS = {
+        open: 'Connect in new windows',
+        openTerminal: 'Open in terminals',
+        move: 'Move to group',
+        favorite: 'Toggle favorite',
+        color: 'Change icon color',
+        forgetHost: 'Reset host organization',
+        deleteHost: 'Delete hosts',
+        removeFolder: 'Remove remote folders',
+        deleteGroup: 'Remove groups',
+    };
+
     /** Copy actions are grouped in a "Copy" submenu when a row has more than one. */
     const COPY_ACTIONS = ['copyHostname', 'copyAlias', 'copySshCommand', 'copyPath'];
 
@@ -77,7 +90,7 @@
 
     /**
      * @param {object} dependencies
-     * @param {{ rowActions: Record<string, string[]> }} dependencies.state
+     * @param {{ rowActions: Record<string, string[]>, bulkActions: Record<string, string[]> }} dependencies.state
      * @param {(action: string, node?: object) => void} dependencies.openForm
      * @param {(action: string, node?: object) => void} dependencies.postAction
      * @param {(action: string, node: object, value: unknown) => void} dependencies.postForm
@@ -215,6 +228,51 @@
             return button;
         }
 
+        /** Place the open menu at the pointer (or the event's element), clamped to the Webview. */
+        function placeMenu(event) {
+            document.body.append(menu);
+            const fallback = event.target.getBoundingClientRect();
+            const x = event.clientX || fallback.left;
+            const y = event.clientY || fallback.top;
+            menu.style.left = Math.max(2, Math.min(x, innerWidth - menu.offsetWidth - 3)) + 'px';
+            menu.style.top = Math.max(2, Math.min(y, innerHeight - menu.offsetHeight - 3)) + 'px';
+        }
+
+        /** Actions offered for a multi-selection: those every selected row type supports. */
+        function bulkActionsFor(rows) {
+            const lists = [...new Set(rows.map((row) => row.type))].map((type) => state.bulkActions[type] || []);
+            return lists[0].filter((action) => lists.every((list) => list.includes(action)));
+        }
+
+        /** The menu for several selected rows. */
+        function showBulkMenu(event, rows) {
+            event.preventDefault();
+            event.stopPropagation();
+            close();
+            const selection = { type: 'bulk', ids: rows.map((row) => row.id), label: rows.length + ' selected' };
+            menu = createElement('div', 'menu');
+            menu.append(createElement('div', 'menu-title', selection.label));
+            const actions = bulkActionsFor(rows);
+            if (!actions.length) menu.append(createElement('div', 'menu-empty', 'No action applies to all selected items'));
+            for (const action of actions) {
+                if (action === 'color') {
+                    menu.append(createSubmenuItem(BULK_LABELS.color, ACTION_ICONS.color, () => colorItems(selection)));
+                    continue;
+                }
+                const button = createElement('button');
+                if (action === 'deleteHost') button.classList.add('danger');
+                button.append(sidebar.icon(ACTION_ICONS[action]), document.createTextNode(BULK_LABELS[action]));
+                button.onmouseenter = closeSubmenu;
+                button.onclick = () => {
+                    close();
+                    if (action === 'move') openForm('move', selection);
+                    else postForm(action, selection, null);
+                };
+                menu.append(button);
+            }
+            placeMenu(event);
+        }
+
         /** Show the custom menu at the pointer, clamped to the Webview. */
         function showCustomMenu(event, node) {
             event.preventDefault();
@@ -231,13 +289,7 @@
                 }
                 menu.append(createMenuItem(action, node));
             }
-            document.body.append(menu);
-
-            const fallback = event.target.getBoundingClientRect();
-            const x = event.clientX || fallback.left;
-            const y = event.clientY || fallback.top;
-            menu.style.left = Math.max(2, Math.min(x, innerWidth - menu.offsetWidth - 3)) + 'px';
-            menu.style.top = Math.max(2, Math.min(y, innerHeight - menu.offsetHeight - 3)) + 'px';
+            placeMenu(event);
         }
 
         /**
@@ -270,6 +322,6 @@
             else close();
         }
 
-        return { close, isOpen, containsTarget, openFromButton, handleRowContextMenu };
+        return { close, isOpen, containsTarget, openFromButton, handleRowContextMenu, showBulkMenu };
     };
 })(window.SshOrganizerSidebar = window.SshOrganizerSidebar || {});

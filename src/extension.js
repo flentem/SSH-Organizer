@@ -24,6 +24,7 @@ const { registerSyncCommands } = require('./commands/sync-commands');
 const { registerNativeMenuCommands } = require('./commands/native-menu-commands');
 const { registerCopyCommands } = require('./commands/copy-commands');
 const { registerQuickConnect } = require('./commands/quick-connect');
+const { createBulkActionHandler } = require('./commands/bulk-actions');
 const { hostAliasFromRemoteUri } = require('./ssh/hosts');
 const { version } = require('../package.json');
 
@@ -62,6 +63,7 @@ function activate(context) {
         runAction: (action, node) => executeCommand(vscode, action, node),
         submitForm: (action, node, value) => formHandlers[action](node, value),
         moveHost: (alias, target) => moveHostByDrag(app, alias, target),
+        runBulk: createBulkActionHandler(vscode, app, hosts),
     });
 
     const settingsPanel = new SettingsPanel(vscode, {

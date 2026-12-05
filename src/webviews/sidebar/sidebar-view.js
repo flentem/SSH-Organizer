@@ -8,6 +8,8 @@ const { buildSidebarRows, nodeId } = require('../../organization/tree');
 const { renderWebviewHtml, webviewOptions } = require('../shared/webview-html');
 const {
     ROW_ACTIONS,
+    BULK_ROW_ACTIONS,
+    MAX_BULK_ROWS,
     ROW_FORM_ACTIONS,
     TOOLBAR_FORM_ACTIONS,
     TOOLBAR_ACTIONS,
@@ -22,6 +24,7 @@ const MAX_SEARCH_LENGTH = 200;
  * @property {(action: string, node?: object) => Promise<unknown>} runAction run an `sshOrganizer.<action>` command
  * @property {(action: string, node: object | undefined, value: unknown) => Promise<void>} submitForm
  * @property {(alias: string, target: object | null) => Promise<string | undefined>} moveHost returns a created group id
+ * @property {(action: string, nodes: object[], value: unknown) => Promise<void>} runBulk apply an action to several rows
  */
 
 class SidebarViewProvider {
@@ -72,6 +75,7 @@ class SidebarViewProvider {
             type: 'data',
             rows,
             rowActions: ROW_ACTIONS,
+            bulkActions: BULK_ROW_ACTIONS,
             status: this.app.statusDetail(),
             settings: this.app.webviewState(),
         });
@@ -138,6 +142,9 @@ class SidebarViewProvider {
             case 'move':
                 this.handleMove(message);
                 break;
+            case 'bulk':
+                this.handleBulk(message);
+                break;
             default:
                 break;
         }
@@ -168,6 +175,23 @@ class SidebarViewProvider {
         if (!allowed) return;
         Promise.resolve()
             .then(() => this.handlers.submitForm(action, node, value))
+            .then(
+                () => this.post({ type: 'formResult', ok: true }),
+                (error) => this.post({ type: 'formResult', ok: false, error: error.message }),
+            );
+    }
+
+    /**
+     * An action for several selected rows. Every row must exist and support the action.
+     * The answer is sent as a `formResult`, like a form.
+     */
+    handleBulk({ action, ids, value }) {
+        if (!Array.isArray(ids) || ids.length < 1 || ids.length > MAX_BULK_ROWS) return;
+        const nodes = [...new Set(ids)].map((id) => (typeof id === 'string' ? this.nodesById.get(id) : undefined));
+        const allowed = nodes.every((node) => node && (BULK_ROW_ACTIONS[node.type] || []).includes(action));
+        if (!allowed) return;
+        Promise.resolve()
+            .then(() => this.handlers.runBulk(action, nodes, value))
             .then(
                 () => this.post({ type: 'formResult', ok: true }),
                 (error) => this.post({ type: 'formResult', ok: false, error: error.message }),

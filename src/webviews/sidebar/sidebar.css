@@ -195,6 +195,8 @@ main {
 
 .row {
     position: relative;
+    /* Shift+click selects rows, not text. */
+    user-select: none;
     display: flex;
     align-items: center;
     height: 25px;
@@ -322,6 +324,21 @@ main {
 
 .menu button .arrow {
     margin-left: auto;
+}
+
+/* "3 selected" heading of the multi-selection menu. */
+.menu-title,
+.menu-empty {
+    padding: 5px 9px 6px;
+    color: var(--vscode-descriptionForeground);
+    font-size: 11px;
+}
+
+.menu-title {
+    text-transform: uppercase;
+    letter-spacing: .4px;
+    border-bottom: 1px solid var(--vscode-menu-separatorBackground, #8884);
+    margin-bottom: 3px;
 }
 
 .menu button.danger {

@@ -92,39 +92,59 @@ function createHostService(app) {
         });
     }
 
-    /** Delete a host's SSH entry (if it has one) and its organizer metadata, after confirmation. */
-    async function deleteHost(node) {
-        const alias = node?.host;
-        if (!alias || !app.hasHost(alias)) return;
+    /**
+     * Delete hosts' SSH entries (where they have one) and organizer metadata, after one
+     * confirmation for all of them.
+     * @param {string[]} requestedAliases
+     */
+    async function deleteHosts(requestedAliases) {
+        const aliases = [...new Set(requestedAliases)].filter((alias) => app.hasHost(alias));
+        if (!aliases.length) return;
         app.sync.assertIdle(SYNC_RUNNING);
 
         app.sshConfig.reload();
-        const definedLocally = app.sshConfig.hasAlias(alias);
         const configFile = app.sshConfig.configFile();
+        const definedLocally = new Map(aliases.map((alias) => [alias, app.sshConfig.hasAlias(alias)]));
         // Refuse ambiguous configurations before asking the user anything.
-        if (definedLocally) findStandaloneHostBlock(configFile, alias);
+        for (const [alias, local] of definedLocally) {
+            if (local) findStandaloneHostBlock(configFile, alias);
+        }
 
+        const single = aliases.length === 1;
+        const names = single ? aliases[0] : aliases.slice(0, 5).join(', ') + (aliases.length > 5 ? ', …' : '');
         const confirmed = await confirmModal(
             app.vscode,
-            'Delete SSH host ' + alias + '? This removes its local SSH entry and organizer metadata. '
+            (single ? 'Delete SSH host ' + names + '? This removes its local SSH entry and organizer metadata. '
+                : 'Delete ' + aliases.length + ' SSH hosts (' + names + ')? This removes their local SSH entries and organizer metadata. ')
                 + 'Other computers retain their independently configured SSH entries. Remote files and SSH keys are not deleted.',
-            'Delete host',
+            single ? 'Delete host' : 'Delete hosts',
         );
         if (!confirmed) return;
         app.sync.assertIdle(SYNC_RUNNING);
 
         app.sshConfig.reload();
-        if (app.sshConfig.hasAlias(alias) !== definedLocally) throw new Error('SSH configuration changed; retry');
-        if (definedLocally) changeHostBlock(configFile, alias, null);
+        for (const [alias, local] of definedLocally) {
+            if (app.sshConfig.hasAlias(alias) !== local) throw new Error('SSH configuration changed; retry');
+        }
+        for (const [alias, local] of definedLocally) {
+            if (local) changeHostBlock(configFile, alias, null);
+        }
 
         const { dissolve } = app.store.readDragSettings();
-        await app.store.updateOrganizer((organizer) => grouping.forgetHost(organizer, alias, dissolve));
-        await app.store.forgetRemoteTarget(alias);
+        await app.store.updateOrganizer((organizer) => {
+            for (const alias of aliases) grouping.forgetHost(organizer, alias, dissolve);
+        });
+        for (const alias of aliases) await app.store.forgetRemoteTarget(alias);
         afterSshConfigChange();
-        app.vscode.window.showInformationMessage('Deleted SSH host ' + alias);
+        app.vscode.window.showInformationMessage(single ? 'Deleted SSH host ' + names : 'Deleted ' + aliases.length + ' SSH hosts');
     }
 
-    return { createHost, editHost, duplicateHost, deleteHost };
+    /** Delete one host, after confirmation. */
+    async function deleteHost(node) {
+        if (node?.host) await deleteHosts([node.host]);
+    }
+
+    return { createHost, editHost, duplicateHost, deleteHost, deleteHosts };
 }
 
 /**

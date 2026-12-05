@@ -9,6 +9,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - **Open in terminal:** start an `ssh` session to a host, or straight into one of its folders, in VS Code's terminal, without opening a remote window. Available in the context menu and as **SSH Organizer: Open Host in Terminal**.
 - **Copy:** copy a host's hostname, SSH alias or a ready-to-use SSH command (for example `ssh -p 2222 deploy@web-01.example.com`), or a folder's path, from the context menu.
 - **Quick Connect** (`Ctrl+Alt+S`, on macOS `Ctrl+Cmd+S`): a searchable list of all hosts and saved folders, with recent hosts on top. Search by name, alias, hostname, group or folder. Enter connects; buttons open a host in a new window or a terminal.
+- **Multi-select:** Ctrl/Cmd+click, Shift+click, Shift+arrow keys and Ctrl/Cmd+A select several rows. The context menu then offers only the actions that work for every selected row, for example moving, coloring or deleting several hosts at once. Destructive actions ask once for the whole selection.
 
 ## [0.1.1] - 2026-12-05
 

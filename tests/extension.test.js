@@ -432,3 +432,65 @@ test('Quick Connect lists recent hosts first, then hosts by group with their fol
         }
     });
 });
+
+test('multi-selection actions change every selected row; destructive ones ask once', async () => {
+    await withTempDir(async (directory) => {
+        const config = path.join(directory, 'config');
+        fs.writeFileSync(config, ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((alias) => `Host ${alias}\n    HostName ${alias}.example\n`).join(''));
+        const client = openWindow(config);
+        const row = (type, key, folder = '') => JSON.stringify([type, key, folder]);
+        const bulk = async (action, ids, value) => {
+            const before = client.sidebar.messages.length;
+            await client.sidebar.receive({ type: 'bulk', action, ids, value });
+            let result;
+            await client.waitFor(() => (result = client.sidebar.messages.slice(before).find((m) => m.type === 'formResult')), action);
+            if (!result.ok) throw new Error(result.error);
+        };
+        try {
+            await client.app.updateOrganizer((organizer) => {
+                organizer.groups.push({ id: 'g1', name: 'One' }, { id: 'g2', name: 'Two' });
+                organizer.hosts.a = { favorite: true, folders: ['/srv'] };
+            });
+
+            await bulk('move', [row('host', 'a'), row('host', 'b')], 'g1');
+            assert.equal(client.organizer().hosts.a.group, 'g1');
+            assert.equal(client.organizer().hosts.b.group, 'g1');
+
+            // Mixed favorites become favorites; all favorites become non-favorites.
+            await bulk('favorite', [row('host', 'a'), row('host', 'b')]);
+            assert.equal(client.organizer().hosts.b.favorite, true);
+            await bulk('favorite', [row('host', 'a'), row('host', 'b')]);
+            assert.equal(client.organizer().hosts.a.favorite, false);
+            assert.equal(client.organizer().hosts.b.favorite, false);
+
+            await bulk('color', [row('host', 'b'), row('group', 'g2'), row('folder', 'a', '/srv')], '#f87171');
+            assert.equal(client.organizer().hosts.b.color, '#f87171');
+            assert.equal(client.organizer().groups.find((group) => group.id === 'g2').color, '#f87171');
+            assert.deepEqual(client.organizer().hosts.a.folderColors, [{ path: '/srv', color: '#f87171' }]);
+            await assert.rejects(bulk('color', [row('host', 'b')], 'red'), /Invalid HEX color/);
+
+            // Deleting asks once; cancelling keeps everything.
+            client.dialogs.warnings.push(undefined);
+            await bulk('deleteHost', [row('host', 'c'), row('host', 'd')]);
+            assert.ok(readConnectionTargets(config).c);
+            client.dialogs.warnings.push('Delete hosts');
+            await bulk('deleteHost', [row('host', 'c'), row('host', 'd')]);
+            assert.equal(readConnectionTargets(config).c, undefined);
+            assert.equal(readConnectionTargets(config).d, undefined);
+            assert.ok(readConnectionTargets(config).e);
+            assert.match(client.shown.warnings.at(-1), /Delete 2 SSH hosts \(c, d\)/);
+
+            // Opening more than five windows asks first.
+            const opened = [];
+            client.commands.set('vscode.newWindow', (options) => opened.push(options.remoteAuthority));
+            const five = ['a', 'b', 'e', 'f', 'g'].map((alias) => row('host', alias));
+            await bulk('open', [...five, five[0]]);
+            assert.equal(opened.length, 5, 'five windows open without asking; duplicate rows count once');
+            client.dialogs.warnings.push(undefined);
+            await bulk('open', [...five, row('folder', 'a', '/srv')]);
+            assert.equal(opened.length, 5, 'six windows need confirmation');
+        } finally {
+            client.dispose();
+        }
+    });
+});

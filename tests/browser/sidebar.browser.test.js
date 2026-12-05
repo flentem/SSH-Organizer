@@ -5,7 +5,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { skipReason, launchBrowser, emit, applyTheme } = require('./harness');
 const { openSidebar } = require('./pages');
-const { ROW_ACTIONS } = require('../../src/webviews/sidebar/row-actions');
+const { ROW_ACTIONS, BULK_ROW_ACTIONS } = require('../../src/webviews/sidebar/row-actions');
 
 const theme = {
     'sideBar-background': '#181818',
@@ -42,7 +42,7 @@ async function setUp() {
     settings = { interval: 300, groups: [{ id: 'g', name: 'Group' }], counts: { hosts: 1, groups: 1, folders: 0 } };
 }
 
-const sendRows = (rows) => emit(page, { type: 'data', rows, settings, status: 'Synced', rowActions: ROW_ACTIONS });
+const sendRows = (rows) => emit(page, { type: 'data', rows, settings, status: 'Synced', rowActions: ROW_ACTIONS, bulkActions: BULK_ROW_ACTIONS });
 const sendSingleHost = (placed = false) => {
     const row = host('h', placed ? 'g' : null);
     return sendRows([group('g', placed ? [row] : []), ...(placed ? [] : [row])]);
@@ -333,6 +333,66 @@ test('sidebar Webview behaviour at 320px', { skip: skipReason }, async (t) => {
         assert.equal(await page.locator('#q').inputValue(), 'w');
         assert.equal(await selected(), 'db-01.org');
         await page.locator('#q').fill('');
+    });
+
+    await t.test('multi-select: Ctrl and Shift click, and a menu with only shared actions', async () => {
+        const folder = { id: 'f', key: 'f', type: 'folder', label: '/srv/app', children: [] };
+        await sendRows([group('g', [host('a', 'g'), host('b', 'g')]), { ...host('c'), children: [folder] }, host('d')]);
+        if (await page.locator('.row.group').getAttribute('aria-expanded') === 'false') await page.locator('.row.group .chev').click();
+        const row = (text) => page.locator('.row', { hasText: text }).first();
+        const selectedLabels = () => page.locator('.row.selected .label').allInnerTexts();
+        const menuTexts = () => page.locator('.menu:not(.sub) > button').allInnerTexts();
+
+        await row('a.org').click();
+        await row('b.org').click({ modifiers: ['Control'] });
+        assert.deepEqual(await selectedLabels(), ['a.org', 'b.org']);
+        await clearMessages();
+        await row('b.org').click({ button: 'right' });
+        assert.equal(await page.locator('.menu-title').innerText(), '2 SELECTED');
+        assert.deepEqual(await menuTexts(), ['Connect in new windows', 'Open in terminals', 'Move to group', 'Toggle favorite',
+            'Change icon color', 'Reset host organization', 'Delete hosts']);
+        await page.getByRole('button', { name: 'Toggle favorite' }).click();
+        assert.deepEqual((await messages()).filter((m) => m.type === 'bulk'), [{ type: 'bulk', action: 'favorite', ids: ['a', 'b'], value: null }]);
+        await emit(page, { type: 'formResult', ok: true });
+
+        // Moving several hosts uses the group form.
+        await row('b.org').click({ button: 'right' });
+        await page.getByRole('button', { name: 'Move to group' }).click();
+        await page.locator('.formbox select').selectOption('g');
+        await page.getByRole('button', { name: 'Save', exact: true }).click();
+        assert.ok((await messages()).some((m) => m.type === 'bulk' && m.action === 'move' && m.value === 'g' && m.ids.length === 2));
+        await emit(page, { type: 'formResult', ok: true });
+
+        // A host and a group share only the color action.
+        await row('a.org').click();
+        await row('g').click({ modifiers: ['Control'] });
+        await row('a.org').click({ button: 'right' });
+        assert.deepEqual(await menuTexts(), ['Change icon color']);
+        await page.keyboard.press('Escape');
+
+        // Shift+click selects a range; Escape returns to one row.
+        await row('a.org').click();
+        await row('d.org').click({ modifiers: ['Shift'] });
+        assert.deepEqual(await selectedLabels(), ['a.org', 'b.org', 'c.org', 'd.org']);
+        await page.keyboard.press('Escape');
+        assert.equal((await selectedLabels()).length, 1);
+
+        // Right-clicking a row outside the selection selects only that row.
+        await row('a.org').click();
+        await row('b.org').click({ modifiers: ['Control'] });
+        await row('d.org').click({ button: 'right' });
+        assert.deepEqual(await selectedLabels(), ['d.org']);
+        assert.equal(await page.locator('.menu-title').count(), 0);
+        await page.keyboard.press('Escape');
+
+        // Ctrl+A selects every visible row; Ctrl+click never opens or expands rows.
+        await row('d.org').click();
+        await page.keyboard.press('Control+a');
+        assert.equal((await selectedLabels()).length, await page.locator('.row').count());
+        await clearMessages();
+        await row('g').click({ modifiers: ['Control'] });
+        assert.equal(await row('g').getAttribute('aria-expanded'), 'true');
+        assert.deepEqual(await messages(), []);
     });
 
     await t.test('double-click to connect can be turned off', async () => {

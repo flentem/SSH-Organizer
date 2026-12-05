@@ -9,6 +9,19 @@ const ROW_ACTIONS = Object.freeze({
     recent: ['clearRecent'],
 });
 
+/**
+ * Actions for several selected rows, per row type. The sidebar offers only the actions that
+ * every selected row type supports; the extension checks this again.
+ */
+const BULK_ROW_ACTIONS = Object.freeze({
+    host: ['open', 'openTerminal', 'move', 'favorite', 'color', 'forgetHost', 'deleteHost'],
+    folder: ['open', 'openTerminal', 'color', 'removeFolder'],
+    group: ['color', 'deleteGroup'],
+});
+
+/** At most this many rows can be changed with one multi-selection action. */
+const MAX_BULK_ROWS = 500;
+
 /** Row actions completed through a sidebar form; the form posts a `form` message. */
 const ROW_FORM_ACTIONS = Object.freeze(['addGroup', 'rename', 'addFolder', 'move', 'color', 'editHost', 'duplicateHost']);
 
@@ -22,4 +35,4 @@ function rowSupportsAction(node, action) {
     return Boolean(node) && (ROW_ACTIONS[node.type] || []).includes(action);
 }
 
-module.exports = { ROW_ACTIONS, ROW_FORM_ACTIONS, TOOLBAR_FORM_ACTIONS, TOOLBAR_ACTIONS, rowSupportsAction };
+module.exports = { ROW_ACTIONS, BULK_ROW_ACTIONS, MAX_BULK_ROWS, ROW_FORM_ACTIONS, TOOLBAR_FORM_ACTIONS, TOOLBAR_ACTIONS, rowSupportsAction };

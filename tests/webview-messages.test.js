@@ -31,6 +31,7 @@ function createSidebar() {
             calls.push(['move', ...args]);
             return 'created-group';
         },
+        runBulk: async (...args) => calls.push(['bulk', ...args]),
     });
     const webview = createWebview();
     sidebar.resolveWebviewView({ webview, onDidDispose() {} });
@@ -86,6 +87,31 @@ test('sidebar messages: only known rows and permitted actions reach the extensio
     ]);
     assert.equal(app.searchText, 'web'.repeat(66) + 'we', 'search text is limited and lower-cased');
     assert.deepEqual(webview.messages.filter((m) => m.type === 'formResult'), [{ type: 'formResult', ok: true }, { type: 'formResult', ok: true }]);
+});
+
+test('bulk messages: every row must exist and support the action', async () => {
+    const { webview, calls } = createSidebar();
+    const example = rowId('host', 'example');
+    const other = rowId('host', 'other');
+    const folder = rowId('folder', 'example', '/www');
+    const group = rowId('group', 'g');
+
+    await webview.receive({ type: 'bulk', action: 'move', ids: [example, other, example], value: 'g' });
+    await webview.receive({ type: 'bulk', action: 'color', ids: [example, folder, group], value: '#ff0000' });
+    await webview.receive({ type: 'bulk', action: 'deleteHost', ids: [example, group] }); // groups cannot be deleted as hosts
+    await webview.receive({ type: 'bulk', action: 'editHost', ids: [example, other] }); // not a bulk action
+    await webview.receive({ type: 'bulk', action: 'move', ids: [example, rowId('host', 'unknown')], value: null });
+    await webview.receive({ type: 'bulk', action: 'move', ids: [] });
+    await webview.receive({ type: 'bulk', action: 'move', ids: example });
+    await webview.receive({ type: 'bulk', action: 'move', ids: Array(501).fill(example) });
+    await settle();
+
+    assert.deepEqual(calls, [
+        ['bulk', 'move', [{ type: 'host', host: 'example' }, { type: 'host', host: 'other' }], 'g'],
+        ['bulk', 'color', [{ type: 'host', host: 'example' }, { type: 'folder', host: 'example', folder: '/www' }, { type: 'group', id: 'g' }], '#ff0000'],
+    ]);
+    assert.equal(webview.messages.filter((m) => m.type === 'formResult' && m.ok).length, 2);
+    assert.deepEqual(webview.messages.find((m) => m.type === 'data').bulkActions.group, ['color', 'deleteGroup']);
 });
 
 test('drag messages use real group ids and reveal newly created groups', async () => {
