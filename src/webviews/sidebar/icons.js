@@ -12,6 +12,7 @@
         group: '<path d="M3 6h7l2 3h9v11H3z"/>',
         folder: '<path d="M3 6h7l2 3h9l-3 11H3z"/>',
         favorites: '<path d="m12 3 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z"/>',
+        recent: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
 
         // Row and menu actions
         open: '<path d="M13 4h7v7m0-7-9 9M9 4H4v16h16v-5"/>',

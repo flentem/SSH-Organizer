@@ -113,6 +113,7 @@
         else if (row.color && /^charts\.[a-z]+$/.test(row.color)) icon.style.color = 'var(--vscode-' + row.color.replace('.', '-') + ')';
         else if (row.type === 'group') icon.style.color = 'var(--vscode-charts-blue)';
         else if (row.type === 'favorites') icon.style.color = 'var(--vscode-charts-yellow)';
+        else if (row.type === 'recent') icon.style.color = 'var(--vscode-charts-purple, #c084fc)';
         else icon.classList.add('muted');
         return icon;
     }

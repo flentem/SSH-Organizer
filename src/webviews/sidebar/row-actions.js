@@ -6,6 +6,7 @@ const ROW_ACTIONS = Object.freeze({
     host: ['openCurrent', 'open', 'editHost', 'duplicateHost', 'addFolder', 'move', 'favorite', 'rename', 'color', 'forgetHost', 'deleteHost'],
     folder: ['openCurrent', 'open', 'color', 'removeFolder'],
     group: ['addGroup', 'rename', 'color', 'deleteGroup'],
+    recent: ['clearRecent'],
 });
 
 /** Row actions completed through a sidebar form; the form posts a `form` message. */

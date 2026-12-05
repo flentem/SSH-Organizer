@@ -292,3 +292,40 @@ test('double-click preference defaults to on and is stored when turned off', asy
         client.dispose();
     }
 });
+
+test('connecting records recent hosts on this computer only; they can be cleared', async () => {
+    await withTempDir(async (directory) => {
+        const config = path.join(directory, 'config');
+        fs.writeFileSync(config, 'Host one\n    HostName one.example\nHost two\n    HostName two.example\n');
+        const client = openWindow(config);
+        try {
+            await client.run('openCurrent', { type: 'host', host: 'one' });
+            await client.run('open', { type: 'host', host: 'two' });
+            await client.run('open', { type: 'folder', host: 'one', folder: '/srv' });
+            assert.deepEqual(client.app.store.readRecentHosts(), ['one', 'two']);
+            const data = client.sidebar.messages.filter((message) => message.type === 'data').at(-1);
+            const recent = data.rows.find((row) => row.type === 'recent');
+            assert.deepEqual(recent.children.map((row) => row.alias), ['one', 'two']);
+            assert.ok(!JSON.stringify(client.app.localSnapshot()).includes('recent'), 'recent hosts are never synchronized');
+
+            await client.sidebar.receive({ type: 'action', action: 'clearRecent', id: recent.id });
+            await client.waitFor(() => client.app.store.readRecentHosts().length === 0, 'recent hosts cleared');
+        } finally {
+            client.dispose();
+        }
+    });
+});
+
+test('a window opened on an SSH host records it as recent', async () => {
+    const client = activateExtension({
+        workspaceFolders: [{ uri: { scheme: 'vscode-remote', authority: 'ssh-remote+web-1', path: '/var/www/site' } }],
+    });
+    try {
+        client.showSidebar();
+        const { app } = client.views.sshOrganizer;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        assert.deepEqual(app.store.readRecentHosts(), ['web-1']);
+    } finally {
+        client.dispose();
+    }
+});

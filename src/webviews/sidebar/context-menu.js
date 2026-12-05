@@ -23,6 +23,7 @@
         removeFolder: 'Remove remote folder',
         addGroup: 'Create subgroup',
         deleteGroup: 'Remove group',
+        clearRecent: 'Clear recent hosts',
     };
 
     const ACTION_ICONS = {
@@ -40,6 +41,7 @@
         removeFolder: 'trash',
         addGroup: 'add',
         deleteGroup: 'trash',
+        clearRecent: 'trash',
     };
 
     /** Actions that open a form in the sidebar instead of running directly. */

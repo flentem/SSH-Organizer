@@ -82,3 +82,17 @@ test('favorites section can be hidden', () => {
     const { rows } = build({ preferences: { favorites: false, inheritColors: true } });
     assert.equal(rows[0].type, 'group');
 });
+
+test('recent: most recent first, only existing hosts, limited, and optional', () => {
+    const recentHosts = ['db-1', 'deleted-host', 'web-1', 'laptop', 'unorganized', 'remote', 'web-1'];
+    const { rows } = build({ recentHosts });
+    assert.deepEqual(rows.map((row) => row.type), ['favorites', 'recent', 'group', 'host', 'host', 'host']);
+    const recent = rows[1];
+    assert.equal(recent.label, 'Recent');
+    assert.equal(recent.id, nodeId({ type: 'recent' }));
+    assert.deepEqual(recent.children.map((row) => row.alias), ['db-1', 'web-1', 'laptop', 'unorganized', 'remote']);
+
+    assert.equal(build({ recentHosts, preferences: { favorites: true, showRecent: false, inheritColors: true } }).rows[1].type, 'group');
+    assert.equal(build({ recentHosts: ['deleted-host'] }).rows[1].type, 'group', 'hidden when no recent host exists');
+    assert.ok(build({ recentHosts, filter: 'web' }).rows.every((row) => row.type === 'host'), 'search shows a flat list');
+});

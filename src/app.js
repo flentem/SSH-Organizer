@@ -76,6 +76,12 @@ class OrganizerApp {
         return result;
     }
 
+    /** Remember a host as recently connected (this computer only) and redraw. */
+    async recordRecentHost(alias) {
+        await this.store.recordRecentHost(alias);
+        this.notifyChanged();
+    }
+
     /** The validated snapshot that would be synchronized or exported right now. */
     localSnapshot() {
         const organizer = this.store.readOrganizer();

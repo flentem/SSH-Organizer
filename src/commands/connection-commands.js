@@ -19,6 +19,8 @@ async function connect(vscode, app, node, newWindow) {
         throw new Error('Import Missing SSH Hosts first, then configure your local SSH authentication.');
     }
     const authority = REMOTE_AUTHORITY_PREFIX + alias;
+    // Recorded first: connecting in the current window reloads it.
+    await app.recordRecentHost(alias);
     if (node?.folder) {
         const folderUri = vscode.Uri.from({ scheme: 'vscode-remote', authority, path: node.folder });
         await vscode.commands.executeCommand('vscode.openFolder', folderUri, { forceNewWindow: newWindow });
@@ -61,6 +63,11 @@ function registerConnectionCommands(vscode, context, app, sidebar) {
             throw new Error('Open a remote SSH folder first.');
         }
         if (!await rememberCurrentFolder(vscode, app)) throw new Error('Unsupported SSH authority');
+    });
+
+    register('clearRecent', async () => {
+        await app.store.clearRecentHosts();
+        app.notifyChanged();
     });
 
     register('showConfig', () => vscode.commands.executeCommand('opensshremotes.openConfigFile'));

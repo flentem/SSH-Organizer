@@ -22,6 +22,7 @@ const { registerConnectionCommands, rememberCurrentFolder } = require('./command
 const { registerOrganizationCommands, createOrganizationFormHandlers, addExistingAlias } = require('./commands/organization-commands');
 const { registerSyncCommands } = require('./commands/sync-commands');
 const { registerNativeMenuCommands } = require('./commands/native-menu-commands');
+const { hostAliasFromRemoteUri } = require('./ssh/hosts');
 const { version } = require('../package.json');
 
 /** @param {import('vscode').ExtensionContext} context */
@@ -112,6 +113,9 @@ function activate(context) {
     if (app.store.readPreferences().rememberFolders) {
         rememberCurrentFolder(vscode, app).catch(() => {});
     }
+    // A window opened on an SSH host, also through Remote - SSH itself, counts as recent.
+    const connectedAlias = hostAliasFromRemoteUri(vscode.workspace.workspaceFolders?.[0]?.uri);
+    if (connectedAlias) app.recordRecentHost(connectedAlias).catch(() => {});
 }
 
 /**

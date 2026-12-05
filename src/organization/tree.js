@@ -2,7 +2,7 @@
 // Builds the rows displayed in the sidebar from the organizer data.
 //
 // Node descriptors identify what a row represents:
-//   { type: 'favorites' } | { type: 'group', id } | { type: 'host', host } | { type: 'folder', host, folder }
+//   { type: 'favorites' } | { type: 'recent' } | { type: 'group', id } | { type: 'host', host } | { type: 'folder', host, folder }
 //
 // Each row gets a stable id derived from its descriptor. The same host can appear twice
 // (in Favorites and in its group); both rows share an id on purpose, so actions and
@@ -11,6 +11,8 @@ const { groupPath } = require('./grouping');
 
 const MAX_DEPTH = 32;
 const MAX_ROWS = 12000;
+/** Hosts shown in the Recent section. */
+const RECENT_SHOWN = 5;
 
 /** Stable row id, e.g. `["host","web-1",""]`. */
 function nodeId(node) {
@@ -55,10 +57,11 @@ function resolveColor(organizer, node, inheritColors) {
  * @param {{ groups: object[], hosts: object }} options.organizer
  * @param {HostCatalog} options.catalog
  * @param {string} options.filter lower-case search text; empty shows the full hierarchy
- * @param {{ favorites: boolean, inheritColors: boolean }} options.preferences
+ * @param {{ favorites: boolean, showRecent?: boolean, inheritColors: boolean }} options.preferences
+ * @param {string[]} [options.recentHosts] recently connected aliases, most recent first
  * @returns {{ rows: object[], nodesById: Map<string, object> }}
  */
-function buildSidebarRows({ organizer, catalog, filter, preferences }) {
+function buildSidebarRows({ organizer, catalog, filter, preferences, recentHosts = [] }) {
     const metadataOf = (alias) => organizer.hosts[alias] || {};
     const displayName = (alias) => metadataOf(alias).label || alias;
     const sortHosts = (aliases) => aliases.sort((a, b) => displayName(a).localeCompare(displayName(b)));
@@ -84,6 +87,10 @@ function buildSidebarRows({ organizer, catalog, filter, preferences }) {
             return (metadataOf(node.host).folders || []).map((folder) => ({ type: 'folder', host: node.host, folder }));
         }
         if (node.type === 'folder') return [];
+        if (node.type === 'recent') {
+            return recentHosts.filter((alias) => catalog.aliases.includes(alias)).slice(0, RECENT_SHOWN)
+                .map((host) => ({ type: 'host', host }));
+        }
         if (node.type === 'favorites') {
             return sortHosts(catalog.aliases.filter((alias) => metadataOf(alias).favorite && hostMatches(alias)))
                 .map((host) => ({ type: 'host', host }));
@@ -105,12 +112,18 @@ function buildSidebarRows({ organizer, catalog, filter, preferences }) {
                 .map((host) => ({ type: 'host', host }));
         }
         const showFavorites = preferences.favorites && catalog.aliases.some((alias) => metadataOf(alias).favorite);
-        return [...(showFavorites ? [{ type: 'favorites' }] : []), ...childrenOf({ type: 'root' })];
+        const showRecent = preferences.showRecent !== false && recentHosts.some((alias) => catalog.aliases.includes(alias));
+        return [
+            ...(showFavorites ? [{ type: 'favorites' }] : []),
+            ...(showRecent ? [{ type: 'recent' }] : []),
+            ...childrenOf({ type: 'root' }),
+        ];
     }
 
     function labelOf(node) {
         if (node.type === 'group') return organizer.groups.find((group) => group.id === node.id)?.name || '';
         if (node.type === 'favorites') return 'Favorites';
+        if (node.type === 'recent') return 'Recent';
         if (node.type === 'host') return displayName(node.host);
         return node.folder;
     }

@@ -4,6 +4,9 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+- **Recent hosts:** a Recent section under Favorites lists the hosts you connected to last. The list stays on this computer and is never synchronized. It can be cleared from its context menu or turned off in Settings → General.
+
 ## [0.1.1] - 2026-12-05
 
 ### Added

@@ -5,7 +5,7 @@ const { registerCommand } = require('./command-helpers');
 
 const NATIVE_ACTIONS = [
     'openCurrent', 'open', 'addFolder', 'addGroup', 'move', 'favorite', 'rename',
-    'forgetHost', 'editHost', 'duplicateHost', 'deleteHost', 'removeFolder', 'deleteGroup',
+    'forgetHost', 'editHost', 'duplicateHost', 'deleteHost', 'removeFolder', 'deleteGroup', 'clearRecent',
 ];
 
 /** Color submenu entries; null resets the color, 'custom' opens the HEX form. */

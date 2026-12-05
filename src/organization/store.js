@@ -16,7 +16,12 @@ const STATE_KEYS = Object.freeze({
     dragSettings: 'dragSettings',
     localBackup: 'syncBackup',
     authorityMigrationBackup: 'authorityMigrationBackup',
+    /** Recently connected hosts. Kept on this computer only; never synchronized. */
+    recentHosts: 'recentHosts',
 });
+
+/** How many recently connected hosts are remembered. */
+const MAX_RECENT_HOSTS = 10;
 
 const DEFAULT_PREFERENCES = Object.freeze({
     icon: 'monitor',
@@ -25,6 +30,7 @@ const DEFAULT_PREFERENCES = Object.freeze({
     defaultWindow: 'current',
     doubleClickToConnect: true,
     favorites: true,
+    showRecent: true,
     rememberFolders: true,
     inheritColors: true,
     expandGroups: true,
@@ -39,7 +45,7 @@ const PREFERENCE_CHOICES = Object.freeze({
     density: ['compact', 'comfortable'],
     defaultWindow: ['current', 'new'],
 });
-const BOOLEAN_PREFERENCES = ['animations', 'doubleClickToConnect', 'favorites', 'rememberFolders', 'inheritColors', 'expandGroups', 'showTooltips', 'showGuides'];
+const BOOLEAN_PREFERENCES = ['animations', 'doubleClickToConnect', 'favorites', 'showRecent', 'rememberFolders', 'inheritColors', 'expandGroups', 'showTooltips', 'showGuides'];
 
 const clone = (value) => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
 
@@ -135,6 +141,23 @@ class OrganizerStore {
 
     async writePreferences(value) {
         await this.globalState.update(STATE_KEYS.preferences, validatePreferences(value));
+    }
+
+    /** Aliases of recently connected hosts, most recent first. */
+    readRecentHosts() {
+        const stored = this.globalState.get(STATE_KEYS.recentHosts, []);
+        return Array.isArray(stored) ? stored.filter(isValidHostAlias).slice(0, MAX_RECENT_HOSTS) : [];
+    }
+
+    /** Move `alias` to the front of the recent hosts. */
+    async recordRecentHost(alias) {
+        if (!isValidHostAlias(alias)) return;
+        const recent = [alias, ...this.readRecentHosts().filter((existing) => existing !== alias)].slice(0, MAX_RECENT_HOSTS);
+        await this.globalState.update(STATE_KEYS.recentHosts, recent);
+    }
+
+    async clearRecentHosts() {
+        await this.globalState.update(STATE_KEYS.recentHosts, undefined);
     }
 
     readDragSettings() {

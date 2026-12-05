@@ -40,6 +40,7 @@
         defaultWindow: 'current',
         doubleClickToConnect: true,
         favorites: true,
+        showRecent: true,
         rememberFolders: true,
         inheritColors: true,
         expandGroups: true,
@@ -344,12 +345,15 @@
         const doubleClick = addCheckbox(connection, 'Double-click a host to connect', current.doubleClickToConnect !== false,
             'When off, connect with Enter, the connect buttons or the context menu.');
         const favorites = addCheckbox(connection, 'Show Favorites section', current.favorites !== false);
+        const showRecent = addCheckbox(connection, 'Show Recent section', current.showRecent !== false,
+            'The hosts you connected to last. Kept on this computer only.');
         const rememberFolders = addCheckbox(connection, 'Automatically remember opened remote folders', current.rememberFolders !== false);
         const expandGroups = addCheckbox(connection, 'Expand newly created groups', current.expandGroups !== false);
         connection.append(primaryButton('Save preferences', 'gear', () => savePreferences({
             defaultWindow: defaultWindow.value,
             doubleClickToConnect: doubleClick.checked,
             favorites: favorites.checked,
+            showRecent: showRecent.checked,
             rememberFolders: rememberFolders.checked,
             expandGroups: expandGroups.checked,
         })));

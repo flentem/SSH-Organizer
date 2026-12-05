@@ -157,6 +157,11 @@
         "category": "SSH Organizer"
       },
       {
+        "command": "sshOrganizer.clearRecent",
+        "title": "Clear Recent Hosts",
+        "category": "SSH Organizer"
+      },
+      {
         "command": "sshOrganizer.showConfig",
         "title": "Open SSH Configuration",
         "category": "SSH Organizer"
@@ -257,6 +262,11 @@
       {
         "command": "sshOrganizer.native.deleteGroup",
         "title": "Remove Group",
+        "category": "SSH Organizer"
+      },
+      {
+        "command": "sshOrganizer.native.clearRecent",
+        "title": "Clear Recent Hosts",
         "category": "SSH Organizer"
       },
       {
@@ -427,6 +437,11 @@
           "command": "sshOrganizer.native.deleteHost",
           "when": "webviewId == sshOrganizer && webviewSection == sshOrganizerRow && sshOrganizerKind == host",
           "group": "4_remove@2"
+        },
+        {
+          "command": "sshOrganizer.native.clearRecent",
+          "when": "webviewId == sshOrganizer && webviewSection == sshOrganizerRow && sshOrganizerKind == recent",
+          "group": "4_remove@1"
         }
       ],
       "sshOrganizer.native.colors": [
@@ -586,6 +601,10 @@
         },
         {
           "command": "sshOrganizer.native.deleteHost",
+          "when": "false"
+        },
+        {
+          "command": "sshOrganizer.native.clearRecent",
           "when": "false"
         }
       ]
