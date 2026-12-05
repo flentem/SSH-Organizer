@@ -303,7 +303,10 @@ test('connecting records recent hosts on this computer only; they can be cleared
             await client.run('open', { type: 'host', host: 'two' });
             await client.run('open', { type: 'folder', host: 'one', folder: '/srv' });
             assert.deepEqual(client.app.store.readRecentHosts(), ['one', 'two']);
+            const times = client.app.store.readLastConnected();
+            assert.ok(Math.abs(times.one - Date.now()) < 5000 && times.two <= times.one);
             const data = client.sidebar.messages.filter((message) => message.type === 'data').at(-1);
+            assert.equal(data.rows.find((row) => row.alias === 'one').lastConnected, times.one);
             const recent = data.rows.find((row) => row.type === 'recent');
             assert.deepEqual(recent.children.map((row) => row.alias), ['one', 'two']);
             assert.ok(!JSON.stringify(client.app.localSnapshot()).includes('recent'), 'recent hosts are never synchronized');

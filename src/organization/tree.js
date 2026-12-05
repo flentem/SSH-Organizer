@@ -65,9 +65,10 @@ function resolveColor(organizer, node, inheritColors) {
  * @param {string} options.filter lower-case search text; empty shows the full hierarchy
  * @param {{ favorites: boolean, showRecent?: boolean, inheritColors: boolean }} options.preferences
  * @param {string[]} [options.recentHosts] recently connected aliases, most recent first
+ * @param {Record<string, number>} [options.lastConnected] alias -> time of the last connection
  * @returns {{ rows: object[], nodesById: Map<string, object> }}
  */
-function buildSidebarRows({ organizer, catalog, filter, preferences, recentHosts = [] }) {
+function buildSidebarRows({ organizer, catalog, filter, preferences, recentHosts = [], lastConnected = {} }) {
     const metadataOf = (alias) => organizer.hosts[alias] || {};
     const displayName = (alias) => metadataOf(alias).label || alias;
     const sortHosts = (aliases) => aliases.sort((a, b) => displayName(a).localeCompare(displayName(b)));
@@ -157,6 +158,7 @@ function buildSidebarRows({ organizer, catalog, filter, preferences, recentHosts
             description: isHost && metadata.label ? node.host : '',
             alias: isHost ? node.host : undefined,
             note: isHost ? metadata.note : undefined,
+            lastConnected: isHost ? lastConnected[node.host] : undefined,
             link: isHost ? metadata.link : undefined,
             target: isHost ? (catalog.localTargets[node.host] || catalog.remoteTargets[node.host] || {}) : undefined,
             sshOptions: isHost ? pickSshOptions(catalog.localOptions?.[node.host]) : undefined,

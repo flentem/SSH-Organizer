@@ -29,6 +29,17 @@
             return (target.user ? target.user + '@' : '') + target.hostname + (target.port && target.port !== 22 ? ':' + target.port : '');
         }
 
+        /** "2 hours ago", "yesterday", "3 weeks ago". */
+        function relativeTime(time) {
+            const seconds = (time - Date.now()) / 1000;
+            const units = [['year', 31536000], ['month', 2592000], ['week', 604800], ['day', 86400], ['hour', 3600], ['minute', 60]];
+            const format = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
+            for (const [unit, size] of units) {
+                if (Math.abs(seconds) >= size) return format.format(Math.round(seconds / size), unit);
+            }
+            return 'just now';
+        }
+
         function fill(row) {
             const title = createElement('div', 'hover-title', row.label);
             const parts = [title];
@@ -36,6 +47,7 @@
                 if (row.description) title.append(createElement('span', 'hover-alias', row.description));
                 const connection = connectionText(row.target);
                 if (connection) parts.push(createElement('div', 'hover-detail', connection));
+                if (Number.isFinite(row.lastConnected)) parts.push(createElement('div', 'hover-time', 'Last connected ' + relativeTime(row.lastConnected)));
                 if (row.missing) parts.push(createElement('div', 'hover-detail', 'Not in this computer\'s SSH configuration yet'));
             }
             if (row.type === 'folder') parts.push(createElement('div', 'hover-detail', 'Remote folder'));

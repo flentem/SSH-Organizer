@@ -70,6 +70,7 @@ class SidebarViewProvider {
             filter: this.app.searchText,
             preferences,
             recentHosts: this.app.store.readRecentHosts(),
+            lastConnected: this.app.store.readLastConnected(),
         });
         this.nodesById = nodesById;
         this.post({

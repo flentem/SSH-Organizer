@@ -390,6 +390,11 @@ main {
     overflow-wrap: anywhere;
 }
 
+.hover-time {
+    margin-top: 2px;
+    color: var(--vscode-descriptionForeground);
+}
+
 .hover-warning {
     margin-top: 4px;
     font-weight: 600;

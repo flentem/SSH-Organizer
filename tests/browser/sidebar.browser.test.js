@@ -286,7 +286,7 @@ test('sidebar Webview behaviour at 320px', { skip: skipReason }, async (t) => {
     });
 
     await t.test('notes and links: form, note icon with tooltip, link item only when set', async () => {
-        await sendRows([{ ...host('web'), description: 'web', note: 'Customer: Acme\n<b>not bold</b>', link: 'https://admin.example.com' }, host('db')]);
+        await sendRows([{ ...host('web'), description: 'web', note: 'Customer: Acme\n<b>not bold</b>', link: 'https://admin.example.com', lastConnected: Date.now() - 2 * 3600 * 1000 }, host('db')]);
         const web = page.locator('.row.host', { hasText: 'web.org' });
         assert.equal(await web.locator('.note-indicator').count(), 1);
         assert.equal(await page.locator('.row.host', { hasText: 'db.org' }).locator('.note-indicator').count(), 0);
@@ -305,6 +305,7 @@ test('sidebar Webview behaviour at 320px', { skip: skipReason }, async (t) => {
         assert.equal(await card.locator('.hover-note').innerText(), 'Customer: Acme\n<b>not bold</b>', 'notes are shown as text');
         assert.equal(await card.locator('.hover-note b').count(), 0);
         assert.equal(await card.locator('.hover-link').innerText(), 'https://admin.example.com');
+        assert.equal(await card.locator('.hover-time').innerText(), 'Last connected 2 hours ago');
         const box = await card.boundingBox();
         assert.ok(box.x >= 0 && box.x + box.width <= 320, 'the card stays inside the sidebar');
         await page.mouse.move(300, 600);

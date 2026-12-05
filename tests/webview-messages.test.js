@@ -19,6 +19,7 @@ function createSidebar() {
             readOrganizer: () => JSON.parse(JSON.stringify(organizer)),
             readPreferences: () => ({ favorites: true, inheritColors: true }),
             readRecentHosts: () => [],
+            readLastConnected: () => ({}),
         },
         catalog: () => ({ aliases: ['example', 'other'], localAliases: new Set(['example', 'other']), localTargets: {}, remoteTargets: {} }),
         statusDetail: () => '',

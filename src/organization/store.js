@@ -18,7 +18,12 @@ const STATE_KEYS = Object.freeze({
     authorityMigrationBackup: 'authorityMigrationBackup',
     /** Recently connected hosts. Kept on this computer only; never synchronized. */
     recentHosts: 'recentHosts',
+    /** When each host was last connected to (alias -> milliseconds). This computer only. */
+    lastConnected: 'lastConnected',
 });
+
+/** Hosts whose last connection time is remembered; older entries are dropped. */
+const MAX_LAST_CONNECTED = 2000;
 
 /** How many recently connected hosts are remembered. */
 const MAX_RECENT_HOSTS = 10;
@@ -151,11 +156,22 @@ class OrganizerStore {
         return Array.isArray(stored) ? stored.filter(isValidHostAlias).slice(0, MAX_RECENT_HOSTS) : [];
     }
 
-    /** Move `alias` to the front of the recent hosts. */
-    async recordRecentHost(alias) {
+    /** Move `alias` to the front of the recent hosts and remember when it was connected. */
+    async recordRecentHost(alias, now = Date.now()) {
         if (!isValidHostAlias(alias)) return;
         const recent = [alias, ...this.readRecentHosts().filter((existing) => existing !== alias)].slice(0, MAX_RECENT_HOSTS);
         await this.globalState.update(STATE_KEYS.recentHosts, recent);
+        const times = Object.entries({ ...this.readLastConnected(), [alias]: now })
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, MAX_LAST_CONNECTED);
+        await this.globalState.update(STATE_KEYS.lastConnected, Object.fromEntries(times));
+    }
+
+    /** alias -> time of the last connection, in milliseconds. */
+    readLastConnected() {
+        const stored = this.globalState.get(STATE_KEYS.lastConnected, {});
+        if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return {};
+        return Object.fromEntries(Object.entries(stored).filter(([alias, time]) => isValidHostAlias(alias) && Number.isFinite(time)));
     }
 
     async clearRecentHosts() {
