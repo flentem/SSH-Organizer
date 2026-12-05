@@ -60,7 +60,7 @@ function createWebview() {
  * @param {object[]} [options.workspaceFolders]
  * @param {string[]} [options.installedExtensions] ids listed in `vscode.extensions.all`
  */
-function createFakeVscode({ userSettings = {}, workspaceSettings = {}, workspaceFolders, installedExtensions = [] } = {}) {
+function createFakeVscode({ userSettings = {}, workspaceSettings = {}, workspaceFolders, installedExtensions = [], remoteName } = {}) {
     const commands = new Map();
     const dialogs = { warnings: [], inputs: [], quickPicks: [], saveDialogs: [], openDialogs: [] };
     const shown = { errors: [], information: [], warnings: [] };
@@ -197,6 +197,7 @@ function createFakeVscode({ userSettings = {}, workspaceSettings = {}, workspace
         },
         extensions: { getExtension: () => ({}), all: installedExtensions.map((id) => ({ id })) },
         env: {
+            remoteName,
             clipboard: {
                 writeText: async (text) => { clipboard.text = text; },
                 readText: async () => clipboard.text,
@@ -224,11 +225,12 @@ function createFakeVscode({ userSettings = {}, workspaceSettings = {}, workspace
  * Pass the same `globalStorage`/`secretStorage` Maps to simulate several windows of one
  * VS Code profile, or a later restart.
  */
-function activateExtension({ globalStorage = new Map(), secretStorage = new Map(), ...fakeOptions } = {}) {
+function activateExtension({ globalStorage = new Map(), secretStorage = new Map(), workspaceStorage = new Map(), ...fakeOptions } = {}) {
     const fake = createFakeVscode(fakeOptions);
     const context = {
         subscriptions: [],
         globalState: createMemento(globalStorage),
+        workspaceState: createMemento(workspaceStorage),
         secrets: createSecretStorage(secretStorage),
     };
     const extensionPath = path.resolve(__dirname, '..', '..', 'src', 'extension.js');
@@ -251,6 +253,7 @@ function activateExtension({ globalStorage = new Map(), secretStorage = new Map(
         context,
         globalStorage,
         secretStorage,
+        workspaceStorage,
         run: (name, ...args) => fake.commands.get('sshOrganizer.' + name)(...args),
         dispose: () => context.subscriptions.forEach((subscription) => subscription?.dispose?.()),
     };

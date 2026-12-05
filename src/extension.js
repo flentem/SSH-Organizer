@@ -33,16 +33,18 @@ const { registerImportCommands } = require('./commands/import-commands');
 const { registerSavedCommands } = require('./commands/saved-commands');
 const { registerPortForwards } = require('./commands/port-forwards');
 const { registerConfigCheck } = require('./commands/config-check-commands');
-const { hostAliasFromRemoteUri, isValidIdentityFile } = require('./ssh/hosts');
+const { isValidIdentityFile } = require('./ssh/hosts');
 const { createConnectionWarning } = require('./connection-warning');
 const { warnAboutLegacyExtensions } = require('./legacy-extensions');
 const { createOpenWindowTracker } = require('./open-windows');
+const { resolveConnectedHost } = require('./connected-host');
 const { createReachabilityChecker } = require('./reachability');
 const { version } = require('../package.json');
 
 /** @param {import('vscode').ExtensionContext} context */
 function activate(context) {
     const app = new OrganizerApp(vscode, context);
+    app.connectedHost = resolveConnectedHost(vscode, context);
     app.store.migrateEncodedHostKeys().catch(() => {});
 
     const syncEngine = createSyncEngine(context, {
@@ -152,8 +154,7 @@ function activate(context) {
         rememberCurrentFolder(vscode, app).catch(() => {});
     }
     // A window opened on an SSH host, also through Remote - SSH itself, counts as recent.
-    const connectedAlias = hostAliasFromRemoteUri(vscode.workspace.workspaceFolders?.[0]?.uri);
-    if (connectedAlias) app.recordRecentHost(connectedAlias).catch(() => {});
+    if (app.connectedHost) app.recordRecentHost(app.connectedHost.alias).catch(() => {});
 }
 
 /**

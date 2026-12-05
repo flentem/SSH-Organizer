@@ -41,6 +41,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - Hovering a row shows a hover card with its connection details, note, link and warning, instead of a plain tooltip.
 
 ### Fixed
+- Connection warnings, the Recent list and the open-window dot also work in remote windows without an open folder, when SSH Organizer opened the connection.
 - Submenus (Copy, colors) no longer replace the main menu when there is no room beside it; they open below or above their item instead.
 - The note and warning icons no longer show through the row buttons on hover.
 - **Change Icon Color** no longer appears in VS Code's menu for the Recent section.
