@@ -28,8 +28,9 @@ SSH Organizer works with the SSH configuration you already have. Connections sti
 - **Copy details.** Copy a hostname, alias, folder path or a ready-to-use `ssh` command, or a whole group as SSH config to share with a colleague.
 - **Find hosts by typing.** Click in the list and start typing a name, like in a file explorer: `w` jumps to the first host starting with "w", `web-0` narrows it down. Arrow keys move through the list.
 - **Select several at once.** Ctrl/Cmd+click or Shift+click to move, color, favorite or delete several hosts in one go, or drag them all at once.
+- **Sort your way.** By name, newest or oldest first, or in your own order by dragging.
 - **Drag and drop.** Drag a host onto another host to create a group, onto a group to move it there, or along the guide lines to move it up or down a level. Drag groups to reorder or nest them.
-- **Tags.** Label hosts across groups (`php8`, `client:acme`) and filter with `#php8` in the search box.
+- **Colored tags.** Define tags with colors in the settings, add them with a right-click, and filter the list with the tag button or `#php8` in the search box.
 - **Notes and links.** Keep a note per host (customer contact, what runs there, quirks) and a link to its admin panel or website. Notes are searchable and synchronized with your other computers.
 - **Production warnings.** Mark a group as *Caution* or *Danger*, and every window connected to one of its servers shows a yellow or red banner in the status bar.
 - **Names and colors.** Show a friendly name instead of the SSH alias, and color-code groups, hosts and folders.

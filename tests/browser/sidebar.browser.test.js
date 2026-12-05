@@ -5,7 +5,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { skipReason, launchBrowser, emit, applyTheme } = require('./harness');
 const { openSidebar } = require('./pages');
-const { ROW_ACTIONS, BULK_ROW_ACTIONS } = require('../../src/webviews/sidebar/row-actions');
+const { ROW_ACTIONS, BULK_ROW_ACTIONS, MENU_LAYOUT } = require('../../src/webviews/sidebar/row-actions');
 
 const theme = {
     'sideBar-background': '#181818',
@@ -40,7 +40,7 @@ async function setUp() {
     await openSidebar(page);
     await applyTheme(page, theme);
     // Most tests exercise the SSH Organizer menu; the default (VS Code's menu) has its own test.
-    settings = { interval: 300, groups: [{ id: 'g', name: 'Group' }], counts: { hosts: 1, groups: 1, folders: 0 }, preferences: { contextMenu: 'custom' } };
+    settings = { interval: 300, groups: [{ id: 'g', name: 'Group' }], counts: { hosts: 1, groups: 1, folders: 0 }, preferences: { contextMenu: 'custom' }, menuLayout: MENU_LAYOUT };
 }
 
 const sendRows = (rows) => emit(page, { type: 'data', rows, settings, status: 'Synced', rowActions: ROW_ACTIONS, bulkActions: BULK_ROW_ACTIONS });
@@ -51,6 +51,12 @@ const sendSingleHost = (placed = false) => {
 const clearMessages = () => page.evaluate(() => { window.messages.length = 0; });
 const messages = () => page.evaluate(() => window.messages);
 const tipText = () => page.locator('#dragTip').innerText();
+
+/** Choose an item inside a submenu of the open SSH Organizer menu, e.g. Edit › SSH connection…. */
+async function chooseFromSubmenu(submenu, item) {
+    await page.locator('.menu:not(.sub) > button', { hasText: submenu }).first().click();
+    await page.locator('.menu.sub button', { hasText: item }).first().click();
+}
 
 async function startDrag(selector) {
     const box = await page.locator(selector).boundingBox();
@@ -191,7 +197,7 @@ test('sidebar Webview behaviour at 320px', { skip: skipReason }, async (t) => {
     });
 
     await t.test('edit and duplicate forms', async () => {
-        await page.getByRole('button', { name: 'Edit SSH connection' }).click();
+        await chooseFromSubmenu('Edit', 'SSH connection…');
         assert.equal(await page.getByRole('heading', { name: 'Edit SSH connection' }).isVisible(), true);
         assert.equal(await page.getByText('Hostname or IP address', { exact: true }).locator('input').inputValue(), 'h.org');
         await page.getByRole('button', { name: 'Save', exact: true }).click();
@@ -199,7 +205,7 @@ test('sidebar Webview behaviour at 320px', { skip: skipReason }, async (t) => {
         await emit(page, { type: 'formResult', ok: true });
 
         await page.locator('.row.host').click({ button: 'right' });
-        await page.getByRole('button', { name: 'Duplicate connection' }).click();
+        await chooseFromSubmenu('Edit', 'Duplicate…');
         assert.equal(await page.getByText('SSH alias', { exact: true }).locator('input').inputValue(), 'h-copy');
         await page.getByRole('button', { name: 'Cancel', exact: true }).click();
 
@@ -211,7 +217,7 @@ test('sidebar Webview behaviour at 320px', { skip: skipReason }, async (t) => {
     await t.test('color submenu and settings button', async () => {
         await page.locator('.row.host').hover();
         await page.getByRole('button', { name: 'More actions (Alt-click for alternative menu)' }).click();
-        await page.getByRole('button', { name: 'Change icon color' }).click();
+        await page.getByRole('button', { name: 'Color', exact: true }).click();
         await page.getByRole('button', { name: 'Blue', exact: true }).click();
         assert.ok((await messages()).some((m) => m.type === 'form' && m.value === '#60a5fa'));
         await page.locator('#settings').click();
@@ -318,14 +324,14 @@ test('sidebar Webview behaviour at 320px', { skip: skipReason }, async (t) => {
 
         await web.click({ button: 'right' });
         assert.ok((await menuItems()).includes('Open link'));
-        await page.getByRole('button', { name: 'Notes, tags and link' }).click();
+        await chooseFromSubmenu('Edit', 'Notes and link…');
         assert.equal(await page.locator('.formbox textarea').inputValue(), 'Customer: Acme\n<b>not bold</b>');
         await page.locator('.formbox textarea').fill('Line one\nLine two');
         await page.getByText('Link (optional)').locator('input').fill('https://panel.example.com');
         await clearMessages();
         await page.getByRole('button', { name: 'Save', exact: true }).click();
         assert.deepEqual((await messages()).filter((m) => m.type === 'form'),
-            [{ type: 'form', action: 'notes', id: 'web', value: { note: 'Line one\nLine two', tags: '', link: 'https://panel.example.com' } }]);
+            [{ type: 'form', action: 'notes', id: 'web', value: { note: 'Line one\nLine two', link: 'https://panel.example.com' } }]);
         await emit(page, { type: 'formResult', ok: true });
     });
 
@@ -354,7 +360,7 @@ test('sidebar Webview behaviour at 320px', { skip: skipReason }, async (t) => {
 
         // Editing: existing values are filled in and the section is open.
         await page.locator('.row.host', { hasText: 'web.org' }).click({ button: 'right' });
-        await page.getByRole('button', { name: 'Edit SSH connection' }).click();
+        await chooseFromSubmenu('Edit', 'SSH connection…');
         assert.equal(await page.locator('.formbox details').evaluate((details) => details.open), true);
         assert.equal(await page.getByText('SSH key file (optional)').locator('input').inputValue(), '~/.ssh/web');
         assert.equal(await page.getByText('Jump host (optional)').locator('input').inputValue(), 'bastion');
@@ -400,7 +406,7 @@ test('sidebar Webview behaviour at 320px', { skip: skipReason }, async (t) => {
         await emit(page, { type: 'formResult', ok: true });
 
         await page.locator('.row.host', { hasText: 'web.org' }).click({ button: 'right' });
-        await page.getByRole('button', { name: 'Saved commands' }).click();
+        await chooseFromSubmenu('Edit', 'Saved commands…');
         assert.equal(await page.locator('.list-card').count(), 1);
         await page.getByRole('button', { name: 'Add command' }).click();
         await page.locator('.list-card').nth(1).getByText('Name').locator('input').fill('Errors');
@@ -422,7 +428,7 @@ test('sidebar Webview behaviour at 320px', { skip: skipReason }, async (t) => {
         await emit(page, { type: 'formResult', ok: true });
 
         await page.locator('.row.host').click({ button: 'right' });
-        await page.getByRole('button', { name: 'Port forwards' }).click();
+        await chooseFromSubmenu('Edit', 'Port forwards…');
         assert.equal(await page.locator('.list-card input').count(), 4);
         assert.equal(await page.locator('.list-card').getByText('Local port').locator('input').inputValue(), '15432');
         await clearMessages();
@@ -432,7 +438,8 @@ test('sidebar Webview behaviour at 320px', { skip: skipReason }, async (t) => {
         await emit(page, { type: 'formResult', ok: true });
     });
 
-    await t.test('tags: shown in the hover card, added to several hosts at once', async () => {
+    await t.test('tags: shown in the hover card; toggled for several hosts at once', async () => {
+        settings = { ...settings, tags: [{ name: 'php8', color: '#60a5fa' }, { name: 'wordpress', color: '#4ade80' }] };
         await sendRows([{ ...host('web'), tags: ['php8', 'client:acme'] }, host('db')]);
         await page.mouse.move(300, 600);
         await page.locator('.row.host', { hasText: 'web.org' }).hover();
@@ -443,13 +450,13 @@ test('sidebar Webview behaviour at 320px', { skip: skipReason }, async (t) => {
         await page.locator('.row.host', { hasText: 'web.org' }).click();
         await page.locator('.row.host', { hasText: 'db.org' }).click({ modifiers: ['Control'] });
         await page.locator('.row.host', { hasText: 'db.org' }).click({ button: 'right' });
-        await page.getByRole('button', { name: 'Add tags' }).click();
-        await page.locator('.formbox input').fill('wordpress, #Staging');
+        await page.getByRole('button', { name: 'Tags', exact: true }).click();
         await clearMessages();
-        await page.getByRole('button', { name: 'Save', exact: true }).click();
-        assert.deepEqual((await messages()).filter((m) => m.type === 'bulk'), [{ type: 'bulk', action: 'addTags', ids: ['web', 'db'], value: 'wordpress, #Staging' }]);
+        await page.locator('.menu.sub button', { hasText: 'wordpress' }).click();
+        assert.deepEqual((await messages()).filter((m) => m.type === 'bulk'), [{ type: 'bulk', action: 'tags', ids: ['web', 'db'], value: 'wordpress' }]);
         await emit(page, { type: 'formResult', ok: true });
         assert.equal(await page.locator('#q').getAttribute('placeholder'), 'Search hosts, folders, #tags…');
+        delete settings.tags;
     });
 
     await t.test('unreachable hosts get a red dot; the hover card says why', async () => {
@@ -461,6 +468,42 @@ test('sidebar Webview behaviour at 320px', { skip: skipReason }, async (t) => {
         await page.waitForTimeout(650);
         assert.match(await page.locator('.hover-unreachable').innerText(), /Not reachable/);
         await page.mouse.move(300, 600);
+    });
+
+    await t.test('defined tags: colored dots, a Tags submenu with checks, and the tag filter button', async () => {
+        settings = { ...settings, tags: [{ name: 'php8', color: '#60a5fa' }, { name: 'acme', color: '#f87171' }], tagUsage: { php8: 1, acme: 1, legacy: 1 } };
+        await sendRows([{ ...host('web'), tags: ['php8', 'legacy'] }, { ...host('db'), tags: ['acme'] }]);
+        const web = page.locator('.row.host', { hasText: 'web.org' });
+        assert.deepEqual(await web.locator('.tag-dot').evaluateAll((dots) => dots.map((dot) => getComputedStyle(dot).backgroundColor)),
+            ['rgb(96, 165, 250)'], 'only defined tags get a dot');
+
+        await web.click();
+        await web.click({ button: 'right' });
+        await page.getByRole('button', { name: 'Tags', exact: true }).click();
+        const items = await page.locator('.menu.sub button').evaluateAll((buttons) => buttons.map((button) => [
+            // Tag items start with a colored dot; an icon after the name is the checkmark.
+            button.textContent.trim(), Boolean(button.querySelector(':scope > .dot') && button.querySelector(':scope > svg')),
+        ]));
+        assert.deepEqual(items.filter(([label]) => label !== 'Back to actions'), [['php8', true], ['acme', false], ['legacy', true], ['Manage tags…', false]]);
+        await clearMessages();
+        await page.locator('.menu.sub button', { hasText: 'acme' }).click();
+        assert.deepEqual((await messages()).filter((m) => m.type === 'form'), [{ type: 'form', action: 'tags', id: 'web', value: 'acme' }]);
+        await emit(page, { type: 'formResult', ok: true });
+
+        // The filter button lists the tags with counts and filters through the search box.
+        await page.locator('#tagFilter').click();
+        assert.deepEqual(await page.locator('.tag-filter button').allInnerTexts(), ['All hosts', 'php8 (1)', 'acme (1)', 'legacy (1)', 'Manage tags…']);
+        await clearMessages();
+        await page.locator('.tag-filter button', { hasText: 'acme' }).click();
+        assert.equal(await page.locator('#q').inputValue(), '#acme');
+        assert.ok((await messages()).some((m) => m.type === 'search' && m.q === '#acme'));
+        assert.equal(await page.locator('#tagFilter').evaluate((button) => button.classList.contains('active')), true);
+        await page.locator('#tagFilter').click();
+        await page.locator('.tag-filter button', { hasText: 'All hosts' }).click();
+        assert.equal(await page.locator('#q').inputValue(), '');
+        assert.equal(await page.locator('#tagFilter').evaluate((button) => button.classList.contains('active')), false);
+        delete settings.tags;
+        delete settings.tagUsage;
     });
 
     await t.test('typing selects matching rows, like a file explorer', async () => {
@@ -529,7 +572,7 @@ test('sidebar Webview behaviour at 320px', { skip: skipReason }, async (t) => {
         await row('b.org').click({ button: 'right' });
         assert.equal(await page.locator('.menu-title').innerText(), '2 SELECTED');
         assert.deepEqual(await menuTexts(), ['Connect in new windows', 'Open in terminals', 'Move to group', 'Toggle favorite',
-            'Add tags', 'Remove tags', 'Copy as SSH config', 'Change icon color', 'Reset host organization', 'Delete hosts']);
+            'Tags', 'Copy as SSH config', 'Color', 'Reset host organization', 'Delete hosts']);
         await page.getByRole('button', { name: 'Toggle favorite' }).click();
         assert.deepEqual((await messages()).filter((m) => m.type === 'bulk'), [{ type: 'bulk', action: 'favorite', ids: ['a', 'b'], value: null }]);
         await emit(page, { type: 'formResult', ok: true });
@@ -546,7 +589,7 @@ test('sidebar Webview behaviour at 320px', { skip: skipReason }, async (t) => {
         await row('a.org').click();
         await row('g').click({ modifiers: ['Control'] });
         await row('a.org').click({ button: 'right' });
-        assert.deepEqual(await menuTexts(), ['Copy as SSH config', 'Change icon color']);
+        assert.deepEqual(await menuTexts(), ['Copy as SSH config', 'Color']);
         await page.keyboard.press('Escape');
 
         // Shift+click selects a range; Escape returns to one row.
@@ -627,6 +670,55 @@ test('sidebar Webview behaviour at 320px', { skip: skipReason }, async (t) => {
         assert.deepEqual((await messages()).filter((m) => m.type === 'moveGroup').map((m) => [m.group, m.target, m.position]),
             [['two', 'one', 'before'], ['two', 'one', 'after'], ['two', 'one', 'inside']]);
         settings = { ...settings, groups: [{ id: 'g', name: 'Group' }] };
+    });
+
+    await t.test('sort menu, and before/after drop positions in the custom order', async () => {
+        await sendRows([host('a'), host('b'), host('c')]);
+        await page.locator('#sort').click();
+        assert.deepEqual(await page.locator('.sort-menu button').allInnerTexts(), ['Name (A–Z)', 'Newest first', 'Oldest first', 'Custom (drag to reorder)']);
+        await clearMessages();
+        await page.locator('.sort-menu button', { hasText: 'Custom' }).click();
+        assert.deepEqual((await messages()).filter((m) => m.type === 'setSort'), [{ type: 'setSort', value: 'custom' }]);
+
+        // Without the custom order, dropping on a host of the same level changes nothing.
+        await page.locator('.row.host', { hasText: 'a.org' }).click();
+        await startDrag('.row.host >> nth=2');
+        await hoverOver('.row.host >> nth=0', 80, 6);
+        assert.equal(await tipText(), 'Already ungrouped');
+        await finishDrag();
+
+        settings = { ...settings, preferences: { ...settings.preferences, sortHosts: 'custom' } };
+        await sendRows([host('a'), host('b'), host('c')]);
+        await clearMessages();
+        await startDrag('.row.host >> nth=2');
+        await hoverOver('.row.host >> nth=0', 80, 6);
+        assert.equal(await tipText(), 'Move before a.org');
+        await hoverOver('.row.host >> nth=0', 80, 19);
+        assert.equal(await tipText(), 'Move after a.org');
+        await finishDrag();
+        assert.deepEqual((await messages()).find((m) => m.type === 'move'),
+            { type: 'move', host: 'c', target: null, destinationGroup: null, relativeTo: 'a', place: 'after' });
+        settings = { ...settings, preferences: { contextMenu: 'custom' } };
+    });
+
+    await t.test('the menu has sections and submenus; hidden items disappear from both menus', async () => {
+        settings = { ...settings, preferences: { contextMenu: 'custom', hiddenMenuItems: ['host.openTerminal', 'host.duplicateHost', 'host.move', 'host.favorite'] } };
+        await sendRows([host('web')]);
+        const web = page.locator('.row.host', { hasText: 'web.org' });
+        const context = JSON.parse(await web.getAttribute('data-vscode-context'));
+        assert.equal(context.sshOrganizerHide_openTerminal, true);
+        assert.equal(context.sshOrganizerHide_duplicateHost, true);
+
+        await web.click();
+        await web.click({ button: 'right' });
+        const top = await page.locator('.menu:not(.sub) > button').allInnerTexts();
+        assert.deepEqual(top, ['Connect in current window', 'Connect in new window', 'Copy', 'Tags', 'Color', 'Edit', 'Reset host organization', 'Delete host'],
+            'the Organize submenu is gone when all its items are hidden');
+        assert.equal(await page.locator('.menu:not(.sub) > .menu-separator').count(), 3);
+        await page.locator('.menu:not(.sub) > button', { hasText: 'Edit' }).click();
+        assert.ok(!(await page.locator('.menu.sub button').allInnerTexts()).includes('Duplicate…'));
+        await page.keyboard.press('Escape');
+        settings = { ...settings, preferences: { contextMenu: 'custom' } };
     });
 
     await t.test('double-click to connect can be turned off', async () => {

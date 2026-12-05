@@ -28,12 +28,13 @@ function createSidebar() {
     const sidebar = new SidebarViewProvider(createFakeVscode().vscode, app, {
         runAction: async (...args) => calls.push(['action', ...args]),
         submitForm: async (...args) => calls.push(['form', ...args]),
-        moveHosts: async (...args) => {
-            calls.push(['move', ...args]);
+        moveHosts: async (aliases, target, placement) => {
+            calls.push(['move', aliases, target, ...(placement ? [placement] : [])]);
             return 'created-group';
         },
         runBulk: async (...args) => calls.push(['bulk', ...args]),
         moveGroup: async (...args) => calls.push(['moveGroup', ...args]),
+        setSort: async (...args) => calls.push(['setSort', ...args]),
     });
     const webview = createWebview();
     sidebar.resolveWebviewView({ webview, onDidDispose() {} });
@@ -142,6 +143,14 @@ test('drag messages use real group ids and reveal newly created groups', async (
     await webview.receive({ type: 'move', host, target: rowId('host', 'other'), independent: false });
     await webview.receive({ type: 'move', host: rowId('group', 'g'), target: null });
     await settle();
+    // Custom order: before or after another host, never relative to a moved host itself.
+    await webview.receive({ type: 'move', host, target: null, destinationGroup: null, relativeTo: rowId('host', 'other'), place: 'after' });
+    await webview.receive({ type: 'move', host, target: null, destinationGroup: null, relativeTo: host, place: 'after' });
+    await webview.receive({ type: 'move', host, target: null, destinationGroup: null, relativeTo: rowId('host', 'other'), place: 'inside' });
+    await webview.receive({ type: 'move', host, target: null, destinationGroup: null, relativeTo: rowId('group', 'g'), place: 'before' });
+    await webview.receive({ type: 'setSort', value: 'newest' });
+    await webview.receive({ type: 'setSort', value: { x: 1 } });
+
     // Several selected hosts: every row must be a host, the target cannot be one of them.
     const other = rowId('host', 'other');
     await webview.receive({ type: 'move', host, hosts: [host, other], target: null, destinationGroup: 'g' });
@@ -153,6 +162,8 @@ test('drag messages use real group ids and reveal newly created groups', async (
         ['move', ['example'], { type: 'group', id: 'g' }],
         ['move', ['example'], null],
         ['move', ['example'], { type: 'host', host: 'other' }],
+        ['move', ['example'], null, { relativeTo: 'other', place: 'after' }],
+        ['setSort', 'newest'],
         ['move', ['example', 'other'], { type: 'group', id: 'g' }],
     ]);
     assert.ok(webview.messages.some((m) => m.type === 'revealGroup' && m.key === rowId('group', 'created-group')));

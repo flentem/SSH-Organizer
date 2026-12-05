@@ -14,6 +14,8 @@ const os = require('os');
 const path = require('path');
 const { OrganizerApp } = require('./app');
 const { moveHost, moveGroup } = require('./organization/grouping');
+const { requireTagDefinitions, saveTagDefinitions } = require('./organization/tags');
+const { SORT_ORDERS, hostComparator, placeHosts } = require('./organization/host-order');
 const { createSyncEngine } = require('./sync/engine');
 const { SyncController } = require('./sync/controller');
 const { SidebarViewProvider, VIEW_ID } = require('./webviews/sidebar/sidebar-view');
@@ -76,7 +78,12 @@ function activate(context) {
     const sidebar = new SidebarViewProvider(vscode, app, {
         runAction: (action, node) => executeCommand(vscode, action, node),
         submitForm: (action, node, value) => formHandlers[action](node, value),
-        moveHosts: (aliases, target) => moveHostsByDrag(app, aliases, target),
+        moveHosts: (aliases, target, placement) => moveHostsByDrag(app, aliases, target, placement),
+        setSort: async (sortOrder) => {
+            if (!SORT_ORDERS.includes(sortOrder)) return;
+            await app.store.writePreferences({ ...app.store.readPreferences(), sortHosts: sortOrder });
+            app.notifyChanged();
+        },
         moveGroup: (groupId, placement) => app.updateOrganizer((organizer) => moveGroup(organizer, groupId, placement)),
         runBulk: createBulkActionHandler(vscode, app, hosts),
         pickIdentityFile: () => pickIdentityFile(),
@@ -92,6 +99,7 @@ function activate(context) {
             app.reachability.update();
             app.notifyChanged();
         },
+        saveTags: (value) => app.updateOrganizer((organizer) => saveTagDefinitions(organizer, requireTagDefinitions(value))),
         saveDrag: async (value) => {
             await app.store.writeDragSettings(value);
             app.notifyChanged();
@@ -152,9 +160,10 @@ function activate(context) {
  * Apply a drop of one or more hosts from the sidebar. Dropping on another host's
  * folder-plus icon puts all of them in one new group with that host.
  * @param {string[]} aliases
+ * @param {{ relativeTo: string, place: 'before' | 'after' } | undefined} placement position in the custom order
  * @returns {Promise<string | undefined>} id of a newly created group to reveal
  */
-async function moveHostsByDrag(app, aliases, target) {
+async function moveHostsByDrag(app, aliases, target, placement) {
     if (!aliases.length || !aliases.every((alias) => app.hasHost(alias))) return undefined;
     const dragSettings = app.store.readDragSettings();
     if (target?.type === 'host' && (!app.hasHost(target.host) || !dragSettings.grouping || aliases.includes(target.host))) return undefined;
@@ -166,6 +175,14 @@ async function moveHostsByDrag(app, aliases, target) {
         const firstGroup = organizer.hosts[first]?.group || null;
         const destination = firstGroup ? { type: 'group', id: firstGroup } : null;
         for (const alias of others) moveHost(organizer, alias, destination, crypto.randomUUID, dragSettings.dissolve);
+        if (placement && app.store.readPreferences().sortHosts === 'custom') {
+            // The hosts of the destination group, in their current custom order.
+            const metadataOf = (alias) => organizer.hosts[alias] || {};
+            const siblings = app.allHosts()
+                .filter((alias) => (metadataOf(alias).group || null) === (metadataOf(placement.relativeTo).group || null))
+                .sort(hostComparator('custom', metadataOf, (alias) => metadataOf(alias).label || alias, new Map()));
+            placeHosts(organizer, siblings, aliases, placement);
+        }
         return created;
     });
     return app.store.readPreferences().expandGroups ? createdGroup || undefined : undefined;

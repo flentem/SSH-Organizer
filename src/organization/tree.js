@@ -8,6 +8,7 @@
 // (in Favorites and in its group); both rows share an id on purpose, so actions and
 // expansion state behave identically for either row.
 const { groupPath } = require('./grouping');
+const { hostComparator } = require('./host-order');
 
 const MAX_DEPTH = 32;
 const MAX_ROWS = 12000;
@@ -63,7 +64,7 @@ function resolveColor(organizer, node, inheritColors) {
  * @param {{ groups: object[], hosts: object }} options.organizer
  * @param {HostCatalog} options.catalog
  * @param {string} options.filter lower-case search text; empty shows the full hierarchy
- * @param {{ favorites: boolean, showRecent?: boolean, inheritColors: boolean }} options.preferences
+ * @param {{ favorites: boolean, showRecent?: boolean, inheritColors: boolean, sortHosts?: string }} options.preferences
  * @param {string[]} [options.recentHosts] recently connected aliases, most recent first
  * @param {Record<string, number>} [options.lastConnected] alias -> time of the last connection
  * @param {Set<string>} [options.openAliases] hosts with a VS Code window open on this computer
@@ -73,12 +74,22 @@ function resolveColor(organizer, node, inheritColors) {
 function buildSidebarRows({ organizer, catalog, filter, preferences, recentHosts = [], lastConnected = {}, openAliases = new Set(), reachability = () => undefined }) {
     const metadataOf = (alias) => organizer.hosts[alias] || {};
     const displayName = (alias) => metadataOf(alias).label || alias;
-    const sortHosts = (aliases) => aliases.sort((a, b) => displayName(a).localeCompare(displayName(b)));
+    const compareHosts = hostComparator(preferences.sortHosts || 'name', metadataOf, displayName, catalog.configPositions || new Map());
+    const sortHosts = (aliases) => aliases.sort(compareHosts);
+
+    // "#php8 #acme web": every #tag must match one of the host's tags (exactly when such a tag
+    // exists, otherwise as a prefix while typing), and the remaining text the usual fields.
+    const words = (filter || '').split(/\s+/).filter(Boolean);
+    const tagTokens = words.filter((word) => word.startsWith('#') && word.length > 1).map((word) => word.slice(1));
+    const textFilter = words.filter((word) => !word.startsWith('#')).join(' ');
+    const knownTags = new Set([...(organizer.tags || []).map((tag) => tag.name), ...Object.values(organizer.hosts).flatMap((metadata) => metadata.tags || [])]);
+    const tagsMatch = (alias) => tagTokens.every((token) => (metadataOf(alias).tags || [])
+        .some((tag) => (knownTags.has(token) ? tag === token : tag.startsWith(token))));
 
     const hostMatches = (alias) => {
         if (!filter) return true;
-        // "#php" shows hosts with a tag starting with "php".
-        if (filter.startsWith('#')) return (metadataOf(alias).tags || []).some((tag) => tag.startsWith(filter.slice(1)));
+        if (!tagsMatch(alias)) return false;
+        if (!textFilter) return true;
         const searchable = [
             alias,
             catalog.localTargets[alias]?.hostname,
@@ -89,11 +100,11 @@ function buildSidebarRows({ organizer, catalog, filter, preferences, recentHosts
             metadataOf(alias).link,
             ...(metadataOf(alias).folders || []),
         ];
-        return searchable.some((value) => String(value || '').toLowerCase().includes(filter));
+        return searchable.some((value) => String(value || '').toLowerCase().includes(textFilter));
     };
     const groupPathMatches = (alias) => {
         const group = organizer.groups.find((candidate) => candidate.id === metadataOf(alias).group);
-        return Boolean(group) && groupPath(organizer, group).toLowerCase().includes(filter);
+        return Boolean(group) && Boolean(textFilter) && tagsMatch(alias) && groupPath(organizer, group).toLowerCase().includes(textFilter);
     };
 
     function childrenOf(node) {
@@ -122,7 +133,7 @@ function buildSidebarRows({ organizer, catalog, filter, preferences, recentHosts
     function topLevelNodes() {
         // Searching shows a flat list of matching hosts, including hosts whose group path matches.
         if (filter) {
-            return sortHosts(catalog.aliases.filter((alias) => hostMatches(alias) || (!filter.startsWith('#') && groupPathMatches(alias))))
+            return sortHosts(catalog.aliases.filter((alias) => hostMatches(alias) || groupPathMatches(alias)))
                 .map((host) => ({ type: 'host', host }));
         }
         const showFavorites = preferences.favorites && catalog.aliases.some((alias) => metadataOf(alias).favorite);

@@ -36,6 +36,7 @@ const DEFAULT_PREFERENCES = Object.freeze({
     animations: true,
     defaultWindow: 'current',
     contextMenu: 'native',
+    sortHosts: 'name',
     doubleClickToConnect: true,
     favorites: true,
     showRecent: true,
@@ -45,6 +46,8 @@ const DEFAULT_PREFERENCES = Object.freeze({
     showTooltips: true,
     showGuides: true,
     checkReachability: false,
+    /** Context menu items the user hid in the settings, e.g. `host.duplicateHost`. */
+    hiddenMenuItems: Object.freeze([]),
 });
 
 const DEFAULT_DRAG_SETTINGS = Object.freeze({ grouping: true, dissolve: true });
@@ -54,6 +57,7 @@ const PREFERENCE_CHOICES = Object.freeze({
     density: ['compact', 'comfortable'],
     defaultWindow: ['current', 'new'],
     contextMenu: ['native', 'custom'],
+    sortHosts: ['name', 'newest', 'oldest', 'custom'],
 });
 const BOOLEAN_PREFERENCES = ['animations', 'doubleClickToConnect', 'favorites', 'showRecent', 'rememberFolders', 'inheritColors', 'expandGroups', 'showTooltips', 'showGuides', 'checkReachability'];
 
@@ -85,9 +89,13 @@ function validatePreferences(value) {
     const valid = value
         && Object.entries(PREFERENCE_CHOICES).every(([key, choices]) => choices.includes(value[key]))
         && BOOLEAN_PREFERENCES.every((key) => typeof value[key] === 'boolean');
-    if (!valid) throw new Error('Invalid preferences');
+    const hidden = value?.hiddenMenuItems ?? [];
+    const validHidden = Array.isArray(hidden) && hidden.length <= 200
+        && hidden.every((key) => typeof key === 'string' && /^(host|folder|group|recent)\.[a-zA-Z]{1,40}$/.test(key));
+    if (!valid || !validHidden) throw new Error('Invalid preferences');
     const result = {};
     for (const key of [...Object.keys(PREFERENCE_CHOICES), ...BOOLEAN_PREFERENCES]) result[key] = value[key];
+    result.hiddenMenuItems = [...new Set(hidden)];
     return result;
 }
 
@@ -107,12 +115,18 @@ class OrganizerStore {
     /** @returns {{ groups: object[], hosts: Record<string, object> }} */
     readOrganizer() {
         const stored = clone(this.globalState.get(STATE_KEYS.organizer)) || {};
-        return { groups: Array.isArray(stored.groups) ? stored.groups : [], hosts: stored.hosts || {} };
+        return {
+            groups: Array.isArray(stored.groups) ? stored.groups : [],
+            hosts: stored.hosts || {},
+            /** Tags defined in the settings: `[{ name, color }]`. */
+            tags: Array.isArray(stored.tags) ? stored.tags : [],
+        };
     }
 
     async writeOrganizer(organizer) {
         this.revision++;
-        await this.globalState.update(STATE_KEYS.organizer, { groups: organizer.groups, hosts: organizer.hosts });
+        const tags = organizer.tags?.length ? { tags: organizer.tags } : {};
+        await this.globalState.update(STATE_KEYS.organizer, { groups: organizer.groups, hosts: organizer.hosts, ...tags });
     }
 
     /**
@@ -226,7 +240,7 @@ class OrganizerStore {
      * The caller is responsible for backing up the previous state first.
      */
     async replaceWithSnapshot(snapshot) {
-        await this.writeOrganizer({ groups: snapshot.groups, hosts: mergeEncodedHostKeys(snapshot.hosts) });
+        await this.writeOrganizer({ groups: snapshot.groups, hosts: mergeEncodedHostKeys(snapshot.hosts), tags: snapshot.tags || [] });
         await this.writeRemoteTargets(snapshot.targets);
     }
 }

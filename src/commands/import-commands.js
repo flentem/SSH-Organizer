@@ -114,11 +114,14 @@ function registerImportCommands(vscode, context, app) {
         app.sshConfig.reload();
         const targets = Object.fromEntries(chosen.map((host) => [host.alias, host.target]));
         const added = addHostBlocks(app.sshConfig.configFile(), targets, app.sshConfig.aliases);
+        const now = Date.now();
         await app.updateOrganizer((organizer) => {
-            for (const host of chosen) {
-                if (!host.groupPath.length) continue;
-                grouping.ensureHost(organizer, host.alias).group = grouping.ensureGroupPath(organizer, host.groupPath, crypto.randomUUID);
-            }
+            chosen.forEach((host, index) => {
+                const metadata = grouping.ensureHost(organizer, host.alias);
+                // Keep the imported order when sorting by creation date.
+                metadata.added = now + index;
+                if (host.groupPath.length) metadata.group = grouping.ensureGroupPath(organizer, host.groupPath, crypto.randomUUID);
+            });
         });
         app.reloadSshConfig();
         window.showInformationMessage('Imported ' + added + ' SSH hosts.');

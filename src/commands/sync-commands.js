@@ -22,6 +22,7 @@ function registerSyncCommands(vscode, context, app, settingsPanel) {
 
     register('configureSync', () => settingsPanel.open('sync'));
     register('backupHistory', () => settingsPanel.open('backups'));
+    register('manageTags', () => settingsPanel.open('tags'));
     register('syncNow', () => app.sync.run(true, true));
 
     register('disableSync', async () => {

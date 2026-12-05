@@ -128,7 +128,9 @@ test('two computers synchronize through a folder; hosts are created, edited and 
             await a.submitForm('newHost', undefined, host);
             assert.equal(a.indicator().kind, 'pending');
             assert.deepEqual(readConnectionTargets(config)['new-server'], { hostname: 'new.example.org', user: 'deploy', port: 2222 });
-            assert.deepEqual(a.organizer().hosts['new-server'], { group: groupId, folders: ['/var/www'] });
+            const { added, ...created } = a.organizer().hosts['new-server'];
+            assert.deepEqual(created, { group: groupId, folders: ['/var/www'] });
+            assert.ok(Math.abs(added - Date.now()) < 60000, 'the creation date is recorded');
             const written = fs.readFileSync(config, 'utf8');
             assert.ok(written.includes('Host example'));
             assert.ok(fs.readdirSync(directory).some((name) => name.startsWith('config.ssh-organizer-backup-')));
@@ -270,6 +272,8 @@ test('Visit Website opens the homepage from the manifest', async () => {
     try {
         await client.run('openWebsite');
         assert.deepEqual(client.openedExternal, [require('../package.json').homepage]);
+        await client.run('openPublisherWebsite');
+        assert.equal(client.openedExternal[1], 'https://flentem.com/');
         assert.match(client.openedExternal[0], /^https:\/\//);
     } finally {
         client.dispose();
@@ -859,36 +863,6 @@ test('a group (with subgroups) is copied as SSH config without personal key path
     });
 });
 
-test('tags: saved with the notes form and added or removed for several hosts', async () => {
-    await withTempDir(async (directory) => {
-        const config = path.join(directory, 'config');
-        fs.writeFileSync(config, 'Host web\n    HostName web.example.com\nHost db\n    HostName db.example.com\n');
-        const client = openWindow(config);
-        const row = (alias) => JSON.stringify(['host', alias, '']);
-        const bulk = async (action, ids, value) => {
-            const before = client.sidebar.messages.length;
-            await client.sidebar.receive({ type: 'bulk', action, ids, value });
-            let result;
-            await client.waitFor(() => (result = client.sidebar.messages.slice(before).find((m) => m.type === 'formResult')), action);
-            if (!result.ok) throw new Error(result.error);
-        };
-        try {
-            await client.submitForm('notes', row('web'), { note: '', tags: 'PHP8, wordpress', link: '' });
-            assert.deepEqual(client.organizer().hosts.web.tags, ['php8', 'wordpress']);
-            await bulk('addTags', [row('web'), row('db')], 'client:acme, php8');
-            assert.deepEqual(client.organizer().hosts.web.tags, ['php8', 'wordpress', 'client:acme']);
-            assert.deepEqual(client.organizer().hosts.db.tags, ['client:acme', 'php8']);
-            await bulk('removeTags', [row('web'), row('db')], 'php8');
-            assert.deepEqual(client.organizer().hosts.db.tags, ['client:acme']);
-            await assert.rejects(bulk('addTags', [row('db')], 'not valid!'), /Tags use/);
-            await client.submitForm('notes', row('web'), { note: '', tags: '', link: '' });
-            assert.equal(client.organizer().hosts.web.tags, undefined);
-        } finally {
-            client.dispose();
-        }
-    });
-});
-
 test('reachability check: off by default; when on, marks hosts whose SSH port does not answer', async () => {
     const net = require('net');
     const server = net.createServer((socket) => socket.destroy());
@@ -955,4 +929,90 @@ test('Check SSH Configuration shows problems in the Problems panel and keeps the
             client.dispose();
         }
     });
+});
+
+test('tags in settings: defined with colors, toggled from the menu, synchronized', async () => {
+    await withTempDir(async (directory) => {
+        const config = path.join(directory, 'config');
+        fs.writeFileSync(config, 'Host web\n    HostName web.example.com\nHost db\n    HostName db.example.com\n');
+        const client = openWindow(config);
+        const row = (alias) => JSON.stringify(['host', alias, '']);
+        try {
+            await client.settingsRequest({ type: 'saveTags', value: [{ name: 'PHP8', color: '#60A5FA' }, { name: 'acme', color: '#f87171' }] });
+            assert.deepEqual(client.organizer().tags, [{ name: 'php8', color: '#60a5fa' }, { name: 'acme', color: '#f87171' }]);
+            assert.deepEqual(client.app.localSnapshot().tags, client.organizer().tags, 'tag definitions are synchronized');
+
+            await client.submitForm('tags', row('web'), 'php8');
+            assert.deepEqual(client.organizer().hosts.web.tags, ['php8']);
+            await client.submitForm('tags', row('web'), 'php8');
+            assert.equal(client.organizer().hosts.web.tags, undefined, 'choosing it again removes it');
+
+            // Several selected hosts.
+            await client.sidebar.receive({ type: 'bulk', action: 'tags', ids: [row('web'), row('db')], value: 'acme' });
+            await client.waitFor(() => client.organizer().hosts.db?.tags, 'bulk tag');
+            assert.deepEqual(client.organizer().hosts.web.tags, ['acme']);
+            const state = client.app.webviewState();
+            assert.deepEqual(state.tagUsage, { acme: 2 });
+            assert.equal(state.tags.length, 2);
+
+            // VS Code's menu: a checklist of tags.
+            client.dialogs.quickPicks.push((items, options) => {
+                assert.equal(options.canPickMany, true);
+                assert.deepEqual(items.map((item) => [item.label, item.picked]), [['php8', false], ['acme', true]]);
+                return [items[0]];
+            });
+            await client.run('tags', { type: 'host', host: 'web' });
+            assert.deepEqual(client.organizer().hosts.web.tags, ['php8']);
+
+            // Renaming in the settings renames on the hosts.
+            await client.settingsRequest({ type: 'saveTags', value: [{ name: 'php', color: '#60a5fa', previous: 'php8' }, { name: 'acme', color: '#f87171', previous: 'acme' }] });
+            assert.deepEqual(client.organizer().hosts.web.tags, ['php']);
+            await assert.rejects(client.settingsRequest({ type: 'saveTags', value: [{ name: 'a b', color: '#000000' }] }), /Tag names/);
+        } finally {
+            client.dispose();
+        }
+    });
+});
+
+test('sorting: the toolbar choice is saved; custom order is set by dropping before or after a host', async () => {
+    await withTempDir(async (directory) => {
+        const config = path.join(directory, 'config');
+        fs.writeFileSync(config, ['charlie', 'alpha', 'bravo'].map((alias) => `Host ${alias}\n    HostName ${alias}.example\n`).join(''));
+        const client = openWindow(config);
+        const row = (alias) => JSON.stringify(['host', alias, '']);
+        const order = () => client.sidebar.messages.filter((m) => m.type === 'data').at(-1).rows.map((entry) => entry.alias);
+        try {
+            assert.deepEqual(order(), ['alpha', 'bravo', 'charlie']);
+            await client.sidebar.receive({ type: 'setSort', value: 'oldest' });
+            // Hosts without a creation date follow the SSH config order.
+            await client.waitFor(() => order().join() === 'charlie,alpha,bravo', 'oldest first');
+            await client.sidebar.receive({ type: 'setSort', value: 'chaos' });
+            assert.equal(client.app.store.readPreferences().sortHosts, 'oldest');
+
+            await client.sidebar.receive({ type: 'setSort', value: 'custom' });
+            await client.waitFor(() => client.app.store.readPreferences().sortHosts === 'custom', 'custom');
+            await client.sidebar.receive({ type: 'move', host: row('charlie'), target: null, destinationGroup: null, relativeTo: row('alpha'), place: 'after' });
+            await client.waitFor(() => order().join() === 'alpha,charlie,bravo', 'placed after alpha');
+            await client.sidebar.receive({ type: 'move', host: row('bravo'), target: null, destinationGroup: null, relativeTo: row('alpha'), place: 'before' });
+            await client.waitFor(() => order().join() === 'bravo,alpha,charlie', 'placed before alpha');
+            assert.equal(client.app.localSnapshot().hosts.alpha.order, 1, 'the custom order is synchronized');
+        } finally {
+            client.dispose();
+        }
+    });
+});
+
+test('hidden menu items are a validated preference', async () => {
+    const client = activateExtension();
+    try {
+        client.showSidebar();
+        const { store } = client.views.sshOrganizer.app;
+        assert.deepEqual(store.readPreferences().hiddenMenuItems, []);
+        await store.writePreferences({ ...store.readPreferences(), hiddenMenuItems: ['host.duplicateHost', 'host.duplicateHost', 'group.warning'] });
+        assert.deepEqual(store.readPreferences().hiddenMenuItems, ['host.duplicateHost', 'group.warning']);
+        await assert.rejects(store.writePreferences({ ...store.readPreferences(), hiddenMenuItems: ['evil<script>'] }), /Invalid preferences/);
+        await assert.rejects(store.writePreferences({ ...store.readPreferences(), hiddenMenuItems: 'host.open' }), /Invalid preferences/);
+    } finally {
+        client.dispose();
+    }
 });

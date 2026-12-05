@@ -162,6 +162,9 @@ test('logo, About page and the double-click preference', { skip: skipReason }, a
         await page.getByRole('button', { name: 'About', exact: true }).click();
         assert.equal(await logoLoaded('.about-logo'), true);
         assert.match(await page.locator('.about-brand').innerText(), /SSH Organizer\s+Version 9\.9\.9 · by Flentem B\.V\./);
+        await page.getByRole('link', { name: 'Flentem B.V.' }).click();
+        assert.ok((await messages(page)).some((m) => m.type === 'action' && m.action === 'openPublisherWebsite'));
+        await emit(page, { type: 'result', ok: true, message: 'Action finished' });
         await page.getByRole('button', { name: 'Visit website' }).click();
         assert.ok((await messages(page)).some((m) => m.type === 'action' && m.action === 'openWebsite'));
         await emit(page, { type: 'result', ok: true, message: 'Action finished' });
@@ -172,5 +175,41 @@ test('logo, About page and the double-click preference', { skip: skipReason }, a
         await doubleClick.uncheck();
         await page.getByRole('button', { name: 'Save preferences' }).click();
         assert.ok((await messages(page)).some((m) => m.type === 'savePreferences' && m.value.doubleClickToConnect === false));
+    });
+});
+
+test('tags page: add, recolor, rename and save tags', { skip: skipReason }, async () => {
+    await withSettingsPage({ width: 1000, height: 750 }, async (page) => {
+        await emit(page, { type: 'state', settings: { provider: 'local', interval: 300, tags: [{ name: 'php8', color: '#60a5fa' }], tagUsage: { php8: 3, legacy: 2 } }, status: 'Local only' });
+        await page.getByRole('button', { name: 'Tags', exact: true }).click();
+        assert.equal(await page.locator('.tag-row').count(), 1);
+        assert.equal(await page.locator('.tag-count').first().innerText(), '3 hosts');
+        await page.locator('.tag-row input[type=text]').first().fill('php');
+        await page.getByRole('button', { name: 'Add tag' }).click();
+        await page.locator('.tag-row input[type=text]').nth(1).fill('acme');
+        await page.locator('.tag-row input[type=color]').nth(1).fill('#f87171');
+        await page.getByRole('button', { name: 'Give it a color' }).click();
+        await page.getByRole('button', { name: 'Save tags' }).click();
+        assert.deepEqual((await messages(page)).find((m) => m.type === 'saveTags').value, [
+            { name: 'php', color: '#60a5fa', previous: 'php8' },
+            { name: 'acme', color: '#f87171' },
+            { name: 'legacy', color: '#facc15', previous: 'legacy' },
+        ]);
+    });
+});
+
+test('context menu page: hide menu items and choose the menu style', { skip: skipReason }, async () => {
+    const { MENU_LAYOUT } = require('../../src/webviews/sidebar/row-actions');
+    await withSettingsPage({ width: 1000, height: 750 }, async (page) => {
+        await emit(page, { type: 'state', settings: { provider: 'local', interval: 300, menuLayout: MENU_LAYOUT, preferences: { hiddenMenuItems: ['host.openLink'] } }, status: 'Local only' });
+        await page.getByRole('button', { name: 'Context menu', exact: true }).click();
+        assert.equal(await page.getByLabel('Open link', { exact: true }).isChecked(), false);
+        assert.equal(await page.getByLabel('Edit › Duplicate…').isChecked(), true);
+        await page.getByLabel('Edit › Duplicate…').uncheck();
+        await page.getByLabel('Right-click opens').selectOption('custom');
+        await page.getByRole('button', { name: 'Save menu' }).click();
+        const saved = (await messages(page)).find((m) => m.type === 'savePreferences').value;
+        assert.deepEqual(saved.hiddenMenuItems, ['host.openLink', 'host.duplicateHost'], 'in menu order');
+        assert.equal(saved.contextMenu, 'custom');
     });
 });

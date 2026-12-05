@@ -46,7 +46,7 @@ function createHostService(app) {
         if (group !== null && !organizer.groups.some((candidate) => candidate.id === group)) throw new Error('Unknown group');
 
         const options = normalizeHostOptions(value);
-        const metadata = { group, ...(folder ? { folders: [folder] } : {}) };
+        const metadata = { group, ...(folder ? { folders: [folder] } : {}), added: Date.now() };
         const target = { hostname, ...(user ? { user } : {}), port: value.port };
         const validated = validateSnapshot({ groups: organizer.groups, hosts: { [alias]: metadata }, targets: { [alias]: target } });
 
@@ -103,6 +103,8 @@ function createHostService(app) {
 
         const alias = trimmedString(value.alias);
         delete source.label;
+        delete source.order;
+        source.added = Date.now();
         await app.updateOrganizer((organizer) => {
             organizer.hosts[alias] = { ...JSON.parse(JSON.stringify(source)), group: source.group || null };
         });

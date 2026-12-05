@@ -106,3 +106,18 @@ test('search: "#tag" filters by tag prefix; plain text also matches tags', () =>
     assert.deepEqual(aliases('personal'), ['laptop']);
     assert.deepEqual(build({ organizer: tagged }).rows.find((row) => row.alias === 'laptop').tags, ['php8', 'personal']);
 });
+
+test('tag filters: exact for known tags, prefix while typing, several tags and text combined', () => {
+    const tagged = {
+        ...organizer,
+        tags: [{ name: 'php', color: '#111111' }],
+        hosts: { ...organizer.hosts, laptop: { tags: ['php', 'acme'] }, 'db-1': { group: 'prod', tags: ['php8', 'acme'] }, 'web-1': { group: 'web', tags: ['acme'] } },
+    };
+    const aliases = (filter) => build({ organizer: tagged, filter }).rows.map((row) => row.alias).sort();
+    assert.deepEqual(aliases('#php'), ['laptop'], '"php" is a tag, so it does not match "php8"');
+    assert.deepEqual(aliases('#php8'), ['db-1']);
+    assert.deepEqual(aliases('#ac'), ['db-1', 'laptop', 'web-1'], 'prefix while typing');
+    assert.deepEqual(aliases('#acme #php8'), ['db-1'], 'all tags must match');
+    assert.deepEqual(aliases('#acme laptop'), ['laptop'], 'tags and text combined');
+    assert.deepEqual(aliases('#acme production'), ['db-1', 'web-1'], 'text also matches the group path');
+});

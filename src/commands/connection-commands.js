@@ -7,6 +7,9 @@ const { registerCommand, executeCommand, pickHost } = require('./command-helpers
 const { buildSshTerminalCommand, resolveSshExecutable } = require('../ssh/terminal');
 const { homepage, publisher, name: packageName } = require('../../package.json');
 
+/** Website of the publisher, linked from the About page. */
+const PUBLISHER_WEBSITE = 'https://flentem.com/';
+
 /** The walkthrough contributed in package.json, as `<extension id>#<walkthrough id>`. */
 const WALKTHROUGH_ID = publisher + '.' + packageName + '#gettingStarted';
 
@@ -117,6 +120,8 @@ function registerConnectionCommands(vscode, context, app, sidebar) {
     register('showConfig', () => vscode.commands.executeCommand('opensshremotes.openConfigFile'));
 
     register('openWebsite', () => vscode.env.openExternal(vscode.Uri.parse(homepage)));
+
+    register('openPublisherWebsite', () => vscode.env.openExternal(vscode.Uri.parse(PUBLISHER_WEBSITE)));
 
     register('getStarted', () => vscode.commands.executeCommand('workbench.action.openWalkthrough', WALKTHROUGH_ID, false));
 

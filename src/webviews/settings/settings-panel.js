@@ -7,7 +7,7 @@ const { renderWebviewHtml, webviewOptions } = require('../shared/webview-html');
 
 const PANEL_TYPE = 'sshOrganizerSettings';
 const PANEL_TITLE = 'SSH Organizer — Settings';
-const PAGES = ['general', 'appearance', 'sync', 'backups', 'drag', 'transfer', 'security', 'about'];
+const PAGES = ['general', 'appearance', 'menu', 'tags', 'sync', 'backups', 'drag', 'transfer', 'security', 'about'];
 
 /** Commands the settings page may run; anything else is ignored. */
 const ALLOWED_ACTIONS = new Set([
@@ -16,6 +16,7 @@ const ALLOWED_ACTIONS = new Set([
     'importTargets',
     'showConfig',
     'openWebsite',
+    'openPublisherWebsite',
     'importHosts',
     'getStarted',
     'checkConfig',
@@ -33,6 +34,7 @@ const ALLOWED_ACTIONS = new Set([
  * @property {(value: object) => Promise<{ message?: string } | void>} testSync
  * @property {(value: object) => Promise<void>} savePreferences
  * @property {(value: object) => Promise<void>} saveDrag
+ * @property {(value: object[]) => Promise<void>} saveTags
  * @property {(alias: unknown) => Promise<void>} addHost
  * @property {(action: string) => Promise<{ error?: string } | void>} runAction
  */
@@ -113,6 +115,9 @@ class SettingsPanel {
                     break;
                 case 'saveDrag':
                     await this.handlers.saveDrag(message.value);
+                    break;
+                case 'saveTags':
+                    await this.handlers.saveTags(message.value);
                     break;
                 case 'addHost':
                     await this.handlers.addHost(message.value);

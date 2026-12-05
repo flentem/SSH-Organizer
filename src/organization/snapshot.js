@@ -31,13 +31,14 @@ const LIMITS = Object.freeze({
     commandLength: 1000,
     forwards: 20,
     tags: 20,
+    tagDefinitions: 100,
 });
 
 const GROUP_FIELDS = ['id', 'name', 'parent', 'color', 'automatic', 'warning'];
 
 /** Connection warning levels of a group, shown in windows connected to its hosts. */
 const WARNING_LEVELS = ['caution', 'danger'];
-const HOST_FIELDS = ['group', 'color', 'favorite', 'label', 'folders', 'folderColors', 'note', 'link', 'commands', 'forwards', 'tags'];
+const HOST_FIELDS = ['group', 'color', 'favorite', 'label', 'folders', 'folderColors', 'note', 'link', 'commands', 'forwards', 'tags', 'added', 'order'];
 
 /** Hex colors, plus the theme color names written by early versions. */
 function isValidColor(color) {
@@ -82,6 +83,15 @@ const TAG_PATTERN = /^[a-z0-9_.:+-]{1,40}$/;
 function isValidTagList(tags) {
     return Array.isArray(tags) && tags.length <= LIMITS.tags && tags.every((tag) => typeof tag === 'string' && TAG_PATTERN.test(tag))
         && new Set(tags).size === tags.length;
+}
+
+/** Tags defined in the settings, with a color: `[{ name, color }]`, names unique. */
+function isValidTagDefinitions(definitions) {
+    return Array.isArray(definitions)
+        && definitions.length <= LIMITS.tagDefinitions
+        && definitions.every((entry) => isPlainObject(entry) && typeof entry.name === 'string' && TAG_PATTERN.test(entry.name)
+            && typeof entry.color === 'string' && /^#[0-9a-f]{6}$/i.test(entry.color))
+        && new Set(definitions.map((entry) => entry.name)).size === definitions.length;
 }
 
 const isValidPortNumber = (port) => Number.isInteger(port) && port >= 1 && port <= 65535;
@@ -133,7 +143,9 @@ function isValidHostMetadata(metadata, groupIds) {
         && isOptional(metadata.link, isValidLink)
         && isOptional(metadata.commands, isValidCommandList)
         && isOptional(metadata.forwards, isValidForwardList)
-        && isOptional(metadata.tags, isValidTagList);
+        && isOptional(metadata.tags, isValidTagList)
+        && isOptional(metadata.added, (value) => Number.isSafeInteger(value) && value > 0)
+        && isOptional(metadata.order, (value) => Number.isSafeInteger(value) && value >= 0);
 }
 
 function isValidSnapshotAlias(alias) {
@@ -199,7 +211,11 @@ function validateSnapshot(data) {
         targets[alias] = normalizeConnectionTarget(target);
     }
 
-    return { groups, hosts, targets };
+    // Tag definitions are optional and only included when there are any, so snapshots
+    // without tags stay identical to those of earlier versions.
+    if (data.tags !== undefined && !isValidTagDefinitions(data.tags)) throw new Error('Invalid tags');
+    const tags = (data.tags || []).map((entry) => ({ name: entry.name, color: entry.color.toLowerCase() }));
+    return { groups, hosts, targets, ...(tags.length ? { tags } : {}) };
 }
 
 /** Sort object keys recursively so equal data always serializes identically. */
@@ -216,4 +232,4 @@ function hashSnapshot(value) {
     return crypto.createHash('sha256').update(JSON.stringify(canonicalize(value))).digest('hex');
 }
 
-module.exports = { LIMITS, WARNING_LEVELS, validateSnapshot, hashSnapshot, isValidColor, isValidRemoteFolder, isValidNote, isValidLink, isValidCommandList, isValidForwardList, isValidTagList, TAG_PATTERN };
+module.exports = { LIMITS, WARNING_LEVELS, validateSnapshot, hashSnapshot, isValidColor, isValidRemoteFolder, isValidNote, isValidLink, isValidCommandList, isValidForwardList, isValidTagList, isValidTagDefinitions, TAG_PATTERN };

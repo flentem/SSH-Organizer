@@ -409,7 +409,30 @@ main {
     box-shadow: 0 0 0 1.5px var(--vscode-sideBar-background, #181818);
 }
 
-/* The note and warning icons make way for the row buttons on hover and focus. */
+/* Colored dots for a host's tags, after its name. */
+.tag-dots {
+    display: inline-flex;
+    gap: 3px;
+    flex: none;
+}
+
+.tag-dot {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex: none;
+}
+
+/* The tag filter button shows when a filter is active. */
+#tagFilter.active {
+    color: var(--vscode-focusBorder, #0078d4);
+    background: var(--vscode-toolbar-activeBackground, #5a5d5e40);
+}
+
+/* The note, warning and tag indicators make way for the row buttons on hover and focus. */
+.row:hover .tag-dots,
+.row:focus-within .tag-dots,
 .row:hover .note-indicator,
 .row:focus-within .note-indicator,
 .row:hover .warning-indicator,
@@ -493,6 +516,9 @@ main {
 }
 
 .hover-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
     padding: 0 6px;
     border-radius: 8px;
     background: var(--vscode-badge-background, #4d4d4d);
@@ -561,9 +587,13 @@ main {
 
 .menu button.danger {
     color: var(--vscode-errorForeground, #f87171);
-    border-top: 1px solid var(--vscode-menu-separatorBackground, #8884);
-    margin-top: 4px;
-    padding-top: 8px;
+}
+
+/* Line between the sections of a menu. */
+.menu-separator {
+    height: 1px;
+    margin: 4px 2px;
+    background: var(--vscode-menu-separatorBackground, #8884);
 }
 
 .menu button.danger:hover {

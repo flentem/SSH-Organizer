@@ -21,6 +21,7 @@
         add: '<path d="M3 6h7l2 3h9v11H3zM12 11v6m-3-3h6"/>',
         warning: '<path d="M12 3 2 20h20z"/><path d="M12 10v4m0 3v.5"/>',
         plug: '<path d="M9 3v5m6-5v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/>',
+        sort: '<path d="M7 4v16m0 0-3-3m3 3 3-3M14 6h7M14 12h5M14 18h3"/>',
         tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.2"/>',
         play: '<path d="M7 4v16l13-8z"/>',
         list: '<path d="M9 6h11M9 12h11M9 18h11M4 6h1m-1 6h1m-1 6h1"/>',

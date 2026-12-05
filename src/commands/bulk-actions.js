@@ -3,10 +3,10 @@
 // The sidebar provider has already checked that every row exists and supports the action.
 const crypto = require('crypto');
 const grouping = require('../organization/grouping');
-const { requireColorOrNull, requireTags } = require('../organization/user-input');
-const { LIMITS } = require('../organization/snapshot');
+const { requireColorOrNull } = require('../organization/user-input');
 const { executeCommand, confirmModal } = require('./command-helpers');
 const { formatAsSshConfig } = require('./copy-commands');
+const { toggleTag } = require('../organization/tags');
 
 /** Opening more windows or terminals than this at once asks first. */
 const OPEN_WITHOUT_ASKING = 5;
@@ -49,29 +49,10 @@ function createBulkActionHandler(vscode, app, hosts) {
             });
         },
 
-        async addTags(nodes, value) {
-            const tags = requireTags(value);
-            if (!tags.length) throw new Error('Enter at least one tag');
-            await app.updateOrganizer((organizer) => {
-                for (const alias of hostAliases(nodes)) {
-                    const metadata = grouping.ensureHost(organizer, alias);
-                    const combined = [...new Set([...(metadata.tags || []), ...tags])];
-                    if (combined.length > LIMITS.tags) throw new Error('A host can have at most ' + LIMITS.tags + ' tags');
-                    metadata.tags = combined;
-                }
-            });
-        },
-
-        async removeTags(nodes, value) {
-            const tags = requireTags(value);
-            await app.updateOrganizer((organizer) => {
-                for (const alias of hostAliases(nodes)) {
-                    const metadata = organizer.hosts[alias];
-                    if (!metadata?.tags) continue;
-                    metadata.tags = metadata.tags.filter((tag) => !tags.includes(tag));
-                    if (!metadata.tags.length) delete metadata.tags;
-                }
-            });
+        /** One tag on all selected hosts: added to all, or removed when all have it. */
+        async tags(nodes, value) {
+            if (typeof value !== 'string') throw new Error('Invalid tag');
+            await app.updateOrganizer((organizer) => toggleTag(organizer, hostAliases(nodes), value));
         },
 
         async color(nodes, value) {

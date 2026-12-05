@@ -4,7 +4,7 @@
 const { registerCommand } = require('./command-helpers');
 
 const NATIVE_ACTIONS = [
-    'openCurrent', 'open', 'openTerminal', 'copyHostname', 'copyAlias', 'copySshCommand', 'copyAsSshConfig', 'copyPath', 'openLink', 'notes', 'runCommand', 'commands', 'startForward', 'forwards', 'addFolder', 'addGroup', 'move', 'favorite', 'rename',
+    'openCurrent', 'open', 'openTerminal', 'copyHostname', 'copyAlias', 'copySshCommand', 'copyAsSshConfig', 'copyPath', 'openLink', 'notes', 'runCommand', 'commands', 'startForward', 'forwards', 'tags', 'addFolder', 'addGroup', 'move', 'favorite', 'rename',
     'forgetHost', 'editHost', 'duplicateHost', 'deleteHost', 'removeFolder', 'deleteGroup', 'clearRecent',
 ];
 
@@ -35,8 +35,10 @@ function registerNativeMenuCommands(vscode, context, sidebar) {
     for (const action of NATIVE_ACTIONS) {
         registerCommand(vscode, context, 'native.' + action, (rowContext) => sidebar.runNativeMenuAction(action, rowContext));
     }
-    // In the host's Copy submenu the same action is titled "SSH Config".
+    // Same actions under a different title: "SSH Config" in the host's Copy submenu, and
+    // "Rename…" for groups (hosts have "Display Name…" in their Edit submenu).
     registerCommand(vscode, context, 'native.copyHostSshConfig', (rowContext) => sidebar.runNativeMenuAction('copyAsSshConfig', rowContext));
+    registerCommand(vscode, context, 'native.renameGroup', (rowContext) => sidebar.runNativeMenuAction('rename', rowContext));
     for (const [name, level] of Object.entries(NATIVE_WARNINGS)) {
         registerCommand(vscode, context, 'native.warning.' + name, (rowContext) => sidebar.runNativeMenuAction('warning', rowContext, level));
     }

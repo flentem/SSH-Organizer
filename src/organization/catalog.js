@@ -27,6 +27,8 @@ function buildHostCatalog({ sshAliases, organizedHosts, remoteTargets, localTarg
     return {
         aliases: [...aliases],
         localAliases: new Set(sshAliases),
+        /** Position of each alias in the SSH configuration, for sorting hosts without a creation date. */
+        configPositions: new Map(sshAliases.map((alias, index) => [alias, index])),
         localTargets,
         localOptions,
         remoteTargets,

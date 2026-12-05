@@ -8,6 +8,8 @@
 // - Nothing changes the size or position of rows while dragging.
 // - A compact one-line tooltip states the exact outcome and stays inside the Webview.
 // - Dragging a host that is part of a multi-selection moves every selected host.
+// - With the custom host order, the upper or lower half of a host row places the dragged
+//   hosts before or after it.
 // - Groups can be dragged too: the upper or lower edge of another group places it before or
 //   after that group, the middle makes it a subgroup, the empty area moves it to the top level.
 (function (sidebar) {
@@ -157,6 +159,20 @@
                 groupId = null;
             } else if (visibleLevels && x < ROOT_GUTTER + LEVEL_WIDTH * (visibleLevels - 1)) {
                 groupId = chain[hiddenLevels + Math.floor((x - ROOT_GUTTER) / LEVEL_WIDTH)] || null;
+            }
+
+            const bottom = event.clientY > rect.top + rect.height / 2;
+            // Custom order: at the host's own level, place before or after it.
+            if (state.settings.preferences?.sortHosts === 'custom' && row.type === 'host' && !isDragged(row) && groupId === rowGroup) {
+                const place = bottom ? 'after' : 'before';
+                return {
+                    kind: 'move',
+                    groupId,
+                    level: depth,
+                    text: 'Move ' + (subject() ? subject() + ' ' : '') + place + ' ' + row.label,
+                    bottom,
+                    placement: { relativeTo: row.id, place },
+                };
             }
 
             let kind = 'move';
@@ -333,6 +349,8 @@
                 const zone = resolveDropZone(event, element, row, depth);
                 if (zone.kind === 'create') {
                     postMessage(moveMessage({ target: row.id, independent: false }));
+                } else if (zone.placement) {
+                    postMessage(moveMessage({ target: null, destinationGroup: zone.groupId, ...zone.placement }));
                 } else if (zone.kind !== 'nochange') {
                     postMove(zone.groupId);
                 }

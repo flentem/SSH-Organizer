@@ -10,37 +10,6 @@
 
     const { createElement } = window.WebviewDom;
 
-    const ACTION_LABELS = {
-        openCurrent: 'Connect in current window',
-        open: 'Connect in new window',
-        openTerminal: 'Open in terminal',
-        openLink: 'Open link',
-        notes: 'Notes, tags and link',
-        runCommand: 'Run command',
-        commands: 'Saved commands',
-        startForward: 'Start port forward',
-        forwards: 'Port forwards',
-        warning: 'Connection warning',
-        editHost: 'Edit SSH connection',
-        duplicateHost: 'Duplicate connection',
-        addFolder: 'Add remote folder',
-        move: 'Move to group',
-        favorite: 'Toggle favorite',
-        rename: 'Rename display name',
-        color: 'Change icon color',
-        forgetHost: 'Reset host organization',
-        deleteHost: 'Delete host',
-        removeFolder: 'Remove remote folder',
-        addGroup: 'Create subgroup',
-        deleteGroup: 'Remove group',
-        clearRecent: 'Clear recent hosts',
-        copyHostname: 'Hostname',
-        copyAlias: 'SSH alias',
-        copySshCommand: 'SSH command',
-        copyPath: 'Copy path',
-        copyAsSshConfig: 'Copy as SSH config',
-    };
-
     const ACTION_ICONS = {
         openCurrent: 'connect',
         open: 'open',
@@ -49,6 +18,7 @@
         notes: 'note',
         runCommand: 'play',
         commands: 'list',
+        tags: 'tag',
         startForward: 'plug',
         forwards: 'plug',
         warning: 'warning',
@@ -70,9 +40,15 @@
         copySshCommand: 'terminal',
         copyPath: 'copy',
         copyAsSshConfig: 'copy',
-        addTags: 'tag',
-        removeTags: 'tag',
     };
+
+    /** Icons of the submenus that group actions. */
+    const SUBMENU_ICONS = { copy: 'copy', edit: 'edit', organize: 'folder' };
+
+    /** Actions that delete or reset something: shown in red. */
+    const DANGER_ACTIONS = ['deleteHost', 'removeFolder', 'deleteGroup'];
+
+    const UNDEFINED_TAG_COLOR = 'var(--vscode-descriptionForeground, #888)';
 
     /** Labels used when an action applies to several selected rows. */
     const BULK_LABELS = {
@@ -80,20 +56,14 @@
         openTerminal: 'Open in terminals',
         move: 'Move to group',
         favorite: 'Toggle favorite',
-        color: 'Change icon color',
+        color: 'Color',
         forgetHost: 'Reset host organization',
         deleteHost: 'Delete hosts',
         removeFolder: 'Remove remote folders',
         deleteGroup: 'Remove groups',
         copyAsSshConfig: 'Copy as SSH config',
-        addTags: 'Add tags',
-        removeTags: 'Remove tags',
+        tags: 'Tags',
     };
-
-    /** Copy actions are grouped in a "Copy" submenu when a row has more than one. */
-    const COPY_ACTIONS = ['copyHostname', 'copyAlias', 'copySshCommand', 'copyAsSshConfig', 'copyPath'];
-    /** Shorter labels inside the Copy submenu. */
-    const COPY_SUBMENU_LABELS = { copyAsSshConfig: 'SSH config' };
 
     /** Actions that open a form in the sidebar instead of running directly. */
     const FORM_ACTIONS = ['addGroup', 'rename', 'addFolder', 'move', 'editHost', 'duplicateHost', 'notes', 'commands', 'forwards'];
@@ -119,8 +89,9 @@
      * @param {(action: string, node?: object) => void} dependencies.openForm
      * @param {(action: string, node?: object) => void} dependencies.postAction
      * @param {(action: string, node: object, value: unknown) => void} dependencies.postForm
+     * @param {(tagNames: string[]) => void} [dependencies.applyTagFilter] show only hosts with these tags ([] = all)
      */
-    sidebar.createContextMenus = function createContextMenus({ state, openForm, postAction, postForm }) {
+    sidebar.createContextMenus = function createContextMenus({ state, openForm, postAction, postForm, applyTagFilter = () => {} }) {
         let menu = null;
         let submenu = null;
 
@@ -215,12 +186,89 @@
             }));
         }
 
-        function copyItems(node, actions) {
-            return actions.map((action) => ({
-                label: COPY_SUBMENU_LABELS[action] || ACTION_LABELS[action],
-                leading: sidebar.icon(ACTION_ICONS[action]),
-                run: () => postAction(action, node),
+        const tagDefinitions = () => state.settings.tags || [];
+        const tagDot = (name) => {
+            const dot = createElement('span', 'dot');
+            dot.style.backgroundColor = tagDefinitions().find((tag) => tag.name === name)?.color || UNDEFINED_TAG_COLOR;
+            return dot;
+        };
+
+        /** Defined tags (and other tags the hosts have) to toggle, plus "Manage tags…". */
+        function tagItems(target, hostRows) {
+            const used = hostRows.flatMap((row) => row.tags || []);
+            const names = [...new Set([...tagDefinitions().map((tag) => tag.name), ...used])];
+            const items = names.map((name) => ({
+                label: name,
+                leading: tagDot(name),
+                checked: hostRows.every((row) => (row.tags || []).includes(name)),
+                run: () => postForm('tags', target, name),
             }));
+            items.push({ label: names.length ? 'Manage tags…' : 'Create tags…', leading: sidebar.icon('settings'), run: () => postAction('manageTags') });
+            return items;
+        }
+
+        /**
+         * The toolbar's tag filter: every tag with its color and number of hosts.
+         * @param {HTMLElement} anchor the toolbar button
+         * @param {string[]} active tags currently filtered on
+         */
+        function showTagFilter(anchor, active) {
+            close();
+            menu = createElement('div', 'menu tag-filter');
+            const usage = state.settings.tagUsage || {};
+            const names = [...new Set([...tagDefinitions().map((tag) => tag.name), ...Object.keys(usage)])];
+            const add = (label, leading, checked, run) => {
+                const button = createElement('button');
+                button.append(leading, document.createTextNode(label));
+                if (checked) button.append(sidebar.icon('check'));
+                button.onclick = (event) => {
+                    event.stopPropagation();
+                    close();
+                    run();
+                };
+                menu.append(button);
+            };
+            menu.append(createElement('div', 'menu-title', 'Filter by tag'));
+            add('All hosts', sidebar.icon('host'), !active.length, () => applyTagFilter([]));
+            for (const name of names) {
+                const count = usage[name] || 0;
+                add(name + ' (' + count + ')', tagDot(name), active.includes(name), () => applyTagFilter([name]));
+            }
+            if (!names.length) menu.append(createElement('div', 'menu-empty', 'No tags yet'));
+            add(names.length ? 'Manage tags…' : 'Create tags…', sidebar.icon('settings'), false, () => postAction('manageTags'));
+            document.body.append(menu);
+            const rect = anchor.getBoundingClientRect();
+            menu.style.left = Math.max(2, Math.min(rect.right - menu.offsetWidth, innerWidth - menu.offsetWidth - 3)) + 'px';
+            menu.style.top = Math.min(rect.bottom + 2, innerHeight - menu.offsetHeight - 3) + 'px';
+        }
+
+        const SORT_LABELS = [
+            ['name', 'Name (A–Z)'],
+            ['newest', 'Newest first'],
+            ['oldest', 'Oldest first'],
+            ['custom', 'Custom (drag to reorder)'],
+        ];
+
+        /** The toolbar's sort menu. @param {(sortOrder: string) => void} choose */
+        function showSortMenu(anchor, current, choose) {
+            close();
+            menu = createElement('div', 'menu sort-menu');
+            menu.append(createElement('div', 'menu-title', 'Sort hosts'));
+            for (const [value, label] of SORT_LABELS) {
+                const button = createElement('button');
+                button.append(document.createTextNode(label));
+                if (value === current) button.append(sidebar.icon('check'));
+                button.onclick = (event) => {
+                    event.stopPropagation();
+                    close();
+                    choose(value);
+                };
+                menu.append(button);
+            }
+            document.body.append(menu);
+            const rect = anchor.getBoundingClientRect();
+            menu.style.left = Math.max(2, Math.min(rect.right - menu.offsetWidth, innerWidth - menu.offsetWidth - 3)) + 'px';
+            menu.style.top = Math.min(rect.bottom + 2, innerHeight - menu.offsetHeight - 3) + 'px';
         }
 
         /**
@@ -285,22 +333,58 @@
             return button;
         }
 
-        function createMenuItem(action, node) {
-            if (action === 'color') return createSubmenuItem(ACTION_LABELS.color, ACTION_ICONS.color, () => colorItems(node));
-            if (action === 'warning') return createSubmenuItem(ACTION_LABELS.warning, ACTION_ICONS.warning, () => warningItems(node));
-            if (action === 'runCommand') return createSubmenuItem(ACTION_LABELS.runCommand, ACTION_ICONS.runCommand, () => commandItems(node));
-            if (action === 'startForward') return createSubmenuItem(ACTION_LABELS.startForward, ACTION_ICONS.startForward, () => forwardItems(node));
-            const button = createElement('button');
-            if (action === 'deleteHost') button.classList.add('danger');
-            button.append(sidebar.icon(ACTION_ICONS[action]), document.createTextNode(ACTION_LABELS[action]));
+        /** Items whose submenu is built from live data (colors, tags, commands, ...). */
+        const LIVE_SUBMENUS = {
+            color: (node) => colorItems(node),
+            warning: (node) => warningItems(node),
+            tags: (node) => tagItems(node, [node]),
+            runCommand: (node) => commandItems(node),
+            startForward: (node) => forwardItems(node),
+        };
 
+        function runMenuAction(action, node) {
+            close();
+            if (FORM_ACTIONS.includes(action)) openForm(action, node);
+            else postAction(action, node);
+        }
+
+        /** Hidden in the settings, or nothing to show for this row (no link, commands, ...). */
+        function isShown(node, action) {
+            if ((state.settings.preferences?.hiddenMenuItems || []).includes(node.type + '.' + action)) return false;
+            if (action === 'openLink') return Boolean(node.link);
+            if (action === 'runCommand') return Boolean(node.commands?.length);
+            if (action === 'startForward') return Boolean(node.forwards?.length);
+            return true;
+        }
+
+        /** A menu entry from the layout: `[action, label]` or `{ submenu, label, items }`; null when hidden. */
+        function createMenuEntry(entry, node) {
+            if (!Array.isArray(entry)) {
+                const items = entry.items.filter(([action]) => isShown(node, action));
+                if (!items.length) return null;
+                return createSubmenuItem(entry.label, SUBMENU_ICONS[entry.submenu] || 'more', () => items.map(([action, label]) => ({
+                    label,
+                    leading: sidebar.icon(ACTION_ICONS[action]),
+                    run: () => runMenuAction(action, node),
+                })));
+            }
+            const [action, label] = entry;
+            if (!isShown(node, action)) return null;
+            if (LIVE_SUBMENUS[action]) return createSubmenuItem(label, ACTION_ICONS[action], () => LIVE_SUBMENUS[action](node));
+            const button = createElement('button');
+            if (DANGER_ACTIONS.includes(action)) button.classList.add('danger');
+            button.append(sidebar.icon(ACTION_ICONS[action]), document.createTextNode(label));
             button.onmouseenter = closeSubmenu;
-            button.onclick = () => {
-                close();
-                if (FORM_ACTIONS.includes(action)) openForm(action, node);
-                else postAction(action, node);
-            };
+            button.onclick = () => runMenuAction(action, node);
             return button;
+        }
+
+        /** Append sections to the open menu, with a line between non-empty sections. */
+        function appendSections(sections) {
+            for (const entries of sections.filter((section) => section.length)) {
+                if (menu.childElementCount && !menu.lastElementChild.classList.contains('menu-title')) menu.append(createElement('div', 'menu-separator'));
+                menu.append(...entries);
+            }
         }
 
         /** Place the open menu at the pointer (or the event's element), clamped to the Webview. */
@@ -329,22 +413,25 @@
             menu.append(createElement('div', 'menu-title', selection.label));
             const actions = bulkActionsFor(rows);
             if (!actions.length) menu.append(createElement('div', 'menu-empty', 'No action applies to all selected items'));
-            for (const action of actions) {
-                if (action === 'color') {
-                    menu.append(createSubmenuItem(BULK_LABELS.color, ACTION_ICONS.color, () => colorItems(selection)));
-                    continue;
-                }
+            const entries = actions.map((action) => {
+                if (action === 'color') return createSubmenuItem(BULK_LABELS.color, ACTION_ICONS.color, () => colorItems(selection));
+                if (action === 'tags') return createSubmenuItem(BULK_LABELS.tags, ACTION_ICONS.tags, () => tagItems(selection, rows));
                 const button = createElement('button');
-                if (action === 'deleteHost') button.classList.add('danger');
+                if (DANGER_ACTIONS.includes(action)) button.classList.add('danger');
                 button.append(sidebar.icon(ACTION_ICONS[action]), document.createTextNode(BULK_LABELS[action]));
                 button.onmouseenter = closeSubmenu;
                 button.onclick = () => {
                     close();
-                    if (['move', 'addTags', 'removeTags'].includes(action)) openForm(action, selection);
+                    if (action === 'move') openForm(action, selection);
                     else postForm(action, selection, null);
                 };
-                menu.append(button);
-            }
+                return button;
+            });
+            const destructive = ['forgetHost', ...DANGER_ACTIONS];
+            appendSections([
+                entries.filter((_, index) => !destructive.includes(actions[index])),
+                entries.filter((_, index) => destructive.includes(actions[index])),
+            ]);
             placeMenu(event);
         }
 
@@ -353,21 +440,11 @@
             event.preventDefault();
             event.stopPropagation();
             close();
-            // "Open link", "Run command" and "Start port forward" only appear when there is something to open, run or start.
-            const actions = (state.rowActions[node.type] || [])
-                .filter((action) => (action !== 'openLink' || node.link)
-                    && (action !== 'runCommand' || node.commands?.length)
-                    && (action !== 'startForward' || node.forwards?.length));
-            if (!actions.length) return;
+            const layout = state.settings.menuLayout?.[node.type] || [];
+            const sections = layout.map((section) => section.map((entry) => createMenuEntry(entry, node)).filter(Boolean));
+            if (!sections.some((section) => section.length)) return;
             menu = createElement('div', 'menu');
-            const copyActions = actions.filter((action) => COPY_ACTIONS.includes(action));
-            for (const action of actions) {
-                if (copyActions.length > 1 && COPY_ACTIONS.includes(action)) {
-                    if (action === copyActions[0]) menu.append(createSubmenuItem('Copy', 'copy', () => copyItems(node, copyActions)));
-                    continue;
-                }
-                menu.append(createMenuItem(action, node));
-            }
+            appendSections(sections);
             placeMenu(event);
         }
 
@@ -401,6 +478,6 @@
             else close();
         }
 
-        return { close, isOpen, containsTarget, openFromButton, handleRowContextMenu, showBulkMenu };
+        return { close, isOpen, containsTarget, openFromButton, handleRowContextMenu, showBulkMenu, showTagFilter, showSortMenu };
     };
 })(window.SshOrganizerSidebar = window.SshOrganizerSidebar || {});

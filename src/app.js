@@ -3,6 +3,8 @@
 const { OrganizerStore } = require('./organization/store');
 const { buildHostCatalog } = require('./organization/catalog');
 const { groupPath } = require('./organization/grouping');
+const { tagUsage } = require('./organization/tags');
+const { MENU_LAYOUT } = require('./webviews/sidebar/row-actions');
 const { validateSnapshot, hashSnapshot } = require('./organization/snapshot');
 const { SshConfigService } = require('./ssh/ssh-config-service');
 const { computeSyncIndicator } = require('./sync/status');
@@ -94,6 +96,7 @@ class OrganizerApp {
             groups: organizer.groups,
             hosts: organizer.hosts,
             targets: { ...this.store.readRemoteTargets(), ...this.sshConfig.readTargets() },
+            ...(organizer.tags.length ? { tags: organizer.tags } : {}),
         });
     }
 
@@ -105,6 +108,7 @@ class OrganizerApp {
                 groups: organizer.groups,
                 hosts: organizer.hosts,
                 targets: { ...this.store.readRemoteTargets(), ...this.sshConfig.targets },
+                ...(organizer.tags.length ? { tags: organizer.tags } : {}),
             });
             return hashSnapshot(snapshot) !== this.syncEngine.baselineHash();
         } catch {
@@ -161,6 +165,11 @@ class OrganizerApp {
                 folders: Object.values(organizer.hosts).reduce((total, host) => total + (host.folders || []).length, 0),
             },
             drag: this.store.readDragSettings(),
+            /** Tags defined in the settings, and how many hosts use each tag. */
+            tags: organizer.tags,
+            tagUsage: tagUsage(organizer),
+            /** The context menus, for the SSH Organizer menu and the menu customizer. */
+            menuLayout: MENU_LAYOUT,
         };
     }
 

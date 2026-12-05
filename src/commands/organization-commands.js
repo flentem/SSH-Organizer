@@ -5,6 +5,7 @@ const crypto = require('crypto');
 const grouping = require('../organization/grouping');
 const { isValidHostAlias } = require('../ssh/hosts');
 const { WARNING_LEVELS } = require('../organization/snapshot');
+const { toggleTag } = require('../organization/tags');
 const {
     HEX_COLOR,
     requireGroupName,
@@ -14,7 +15,6 @@ const {
     requireColorOrNull,
     requireNote,
     requireLink,
-    requireTags,
 } = require('../organization/user-input');
 const { registerCommand, confirmModal, pickHost, pickGroup } = require('./command-helpers');
 
@@ -75,25 +75,28 @@ function createOrganizationFormHandlers(app) {
             await app.updateOrganizer((organizer) => grouping.setNodeColor(organizer, node, color));
         },
 
+        /** Add or remove one tag (from the Tags submenu). */
+        async tags(node, value) {
+            if (typeof value !== 'string') throw new Error('Invalid tag');
+            await app.updateOrganizer((organizer) => toggleTag(organizer, [node.host], value));
+        },
+
         /** Set or clear a group's connection warning. */
         async warning(node, value) {
             if (value !== null && !WARNING_LEVELS.includes(value)) throw new Error('Unknown warning level');
             await app.updateOrganizer((organizer) => grouping.setGroupWarning(organizer, node.id, value));
         },
 
-        /** Save a host's note, tags and link; empty values remove them. */
+        /** Save a host's note and link; empty values remove them. */
         async notes(node, value) {
             const note = requireNote(value?.note);
             const link = requireLink(value?.link);
-            const tags = value?.tags === undefined ? undefined : requireTags(value.tags);
             await app.updateOrganizer((organizer) => {
                 const metadata = grouping.ensureHost(organizer, node.host);
                 if (note) metadata.note = note;
                 else delete metadata.note;
                 if (link) metadata.link = link;
                 else delete metadata.link;
-                if (tags?.length) metadata.tags = tags;
-                else if (tags) delete metadata.tags;
             });
         },
     };
@@ -204,6 +207,31 @@ function registerOrganizationCommands(vscode, context, app) {
         await app.updateOrganizer((organizer) => grouping.forgetHost(organizer, node.host, dissolve));
     });
 
+    // VS Code's menu cannot list the tags, so "Tags…" opens a checklist.
+    register('tags', async (node) => {
+        const alias = await pickHost(vscode, app, node);
+        if (!alias) return;
+        const organizer = app.store.readOrganizer();
+        const current = organizer.hosts[alias]?.tags || [];
+        const names = [...new Set([...organizer.tags.map((tag) => tag.name), ...current])];
+        if (!names.length) {
+            const choice = await window.showInformationMessage('No tags defined yet. Create them in the settings.', 'Open Tag Settings');
+            if (choice) await vscode.commands.executeCommand('sshOrganizer.manageTags');
+            return;
+        }
+        const picked = await window.showQuickPick(names.map((name) => ({ label: name, picked: current.includes(name) })), {
+            canPickMany: true,
+            placeHolder: 'Tags of ' + alias,
+        });
+        if (!picked) return;
+        await app.updateOrganizer((latest) => {
+            const metadata = grouping.ensureHost(latest, alias);
+            const tags = picked.map((item) => item.label);
+            if (tags.length) metadata.tags = tags;
+            else delete metadata.tags;
+        });
+    });
+
     register('openLink', async (node) => {
         const alias = await pickHost(vscode, app, node);
         const link = alias && app.store.readOrganizer().hosts[alias]?.link;
@@ -224,7 +252,10 @@ function registerOrganizationCommands(vscode, context, app) {
 /** Add an organizer entry for an alias without changing the SSH configuration. */
 async function addExistingAlias(app, alias) {
     if (!isValidHostAlias(alias)) throw new Error('Invalid alias');
-    await app.updateOrganizer((organizer) => grouping.ensureHost(organizer, alias));
+    await app.updateOrganizer((organizer) => {
+        const metadata = grouping.ensureHost(organizer, alias);
+        if (!metadata.added) metadata.added = Date.now();
+    });
 }
 
 module.exports = { registerOrganizationCommands, createOrganizationFormHandlers, addExistingAlias };

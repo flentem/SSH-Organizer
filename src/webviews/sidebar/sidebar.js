@@ -59,6 +59,7 @@
         openForm: (action, row) => forms.open(action, row),
         postAction,
         postForm,
+        applyTagFilter: (names) => applyTagFilter(names),
     });
     forms = sidebar.createForms({
         state,
@@ -80,6 +81,7 @@
     });
     sidebar.createHoverCard({
         list,
+        tagColor: (name) => tagColor(name),
         isBusy: () => menus.isOpen() || forms.isOpen() || dragAndDrop.isDragging(),
     });
     const keyboard = sidebar.createKeyboardNavigation({
@@ -166,6 +168,26 @@
         }
     }
 
+    /** The color of a tag defined in the settings, or undefined. */
+    function tagColor(name) {
+        const color = (state.settings.tags || []).find((tag) => tag.name === name)?.color;
+        return /^#[0-9a-f]{6}$/i.test(color || '') ? color : undefined;
+    }
+
+    /** Colored dots for the host's defined tags (at most three). */
+    function tagDots(row) {
+        const colors = (row.tags || []).map(tagColor).filter(Boolean).slice(0, 3);
+        if (!colors.length) return null;
+        const dots = createElement('span', 'tag-dots');
+        dots.setAttribute('aria-label', 'Tags: ' + row.tags.join(', '));
+        for (const color of colors) {
+            const dot = createElement('span', 'tag-dot');
+            dot.style.backgroundColor = color;
+            dots.append(dot);
+        }
+        return dots;
+    }
+
     /** True unless the user turned off double-click to connect in the settings. */
     function doubleClickConnects() {
         return state.settings.preferences?.doubleClickToConnect !== false;
@@ -182,7 +204,12 @@
         element.setAttribute('aria-description', [row.description, row.target?.hostname, row.note].filter(Boolean).join('. '));
         if (state.rowActions[row.type]) {
             // Read by VS Code to show the native context menu contributed in package.json.
+            // Items hidden in the settings: `sshOrganizerHide_<action>` hides them in VS Code's menu.
+            const hidden = Object.fromEntries((state.settings.preferences?.hiddenMenuItems || [])
+                .filter((key) => key.startsWith(row.type + '.'))
+                .map((key) => ['sshOrganizerHide_' + key.slice(row.type.length + 1), true]));
             element.setAttribute('data-vscode-context', JSON.stringify({
+                ...hidden,
                 webviewSection: 'sshOrganizerRow',
                 sshOrganizerKind: row.type,
                 sshOrganizerNode: row.id,
@@ -212,6 +239,8 @@
             icon.append(dot);
         }
         element.append(chevron, icon, createElement('span', 'label', row.label));
+        const dots = tagDots(row);
+        if (dots) element.append(dots);
         if (row.warning) {
             const warningIcon = sidebar.icon('warning');
             warningIcon.classList.add('warning-indicator', row.warning);
@@ -308,7 +337,19 @@
 
     // ---- Search and toolbar ----
 
+    /** The tags in the search box ("#php8 #acme"), which the tag filter button reflects. */
+    function activeTagFilter() {
+        return searchInput.value.split(/\s+/).filter((word) => word.startsWith('#') && word.length > 1).map((word) => word.slice(1).toLowerCase());
+    }
+
+    /** Show only hosts with these tags, by putting them in the search box ([] clears it). */
+    function applyTagFilter(names) {
+        searchInput.value = names.map((name) => '#' + name).join(' ');
+        sendSearch();
+    }
+
     function sendSearch() {
+        document.getElementById('tagFilter').classList.toggle('active', activeTagFilter().length > 0);
         persistViewState();
         postMessage({ type: 'search', q: searchInput.value });
     }
@@ -350,6 +391,17 @@
         const toolbar = [
             ['newHost', 'newHost', () => forms.open('newHost')],
             ['group', 'add', () => forms.open('addGroup')],
+            ['sort', 'sort', (button, event) => {
+                event.stopPropagation();
+                if (menus.isOpen()) menus.close();
+                else menus.showSortMenu(button, state.settings.preferences?.sortHosts || 'name', (value) => postMessage({ type: 'setSort', value }));
+            }],
+            ['tagFilter', 'tag', (button, event) => {
+                // The click must not reach the "click outside closes the menu" handler.
+                event.stopPropagation();
+                if (menus.isOpen()) menus.close();
+                else menus.showTagFilter(button, activeTagFilter());
+            }],
             ['sync', 'cloud', () => postAction('syncNow')],
             ['refresh', 'refresh', (button) => {
                 startRefreshAnimation(button);
@@ -360,7 +412,7 @@
         for (const [id, iconName, onClick] of toolbar) {
             const button = document.getElementById(id);
             button.append(sidebar.icon(iconName));
-            button.onclick = () => onClick(button);
+            button.onclick = (event) => onClick(button, event);
         }
     }
 

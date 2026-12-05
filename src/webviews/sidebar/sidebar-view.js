@@ -23,7 +23,9 @@ const MAX_SEARCH_LENGTH = 200;
  * @typedef {object} SidebarHandlers
  * @property {(action: string, node?: object) => Promise<unknown>} runAction run an `sshOrganizer.<action>` command
  * @property {(action: string, node: object | undefined, value: unknown) => Promise<void>} submitForm
- * @property {(aliases: string[], target: object | null) => Promise<string | undefined>} moveHosts returns a created group id
+ * @property {(aliases: string[], target: object | null, placement?: { relativeTo: string, place: string }) => Promise<string | undefined>} moveHosts
+ *   returns a created group id; `placement` positions the hosts in the custom order
+ * @property {(sortOrder: string) => Promise<void>} setSort
  * @property {(groupId: string, placement: { position: string, targetId?: string }) => Promise<void>} moveGroup
  * @property {(action: string, nodes: object[], value: unknown) => Promise<void>} runBulk apply an action to several rows
  * @property {() => Promise<string | undefined>} pickIdentityFile let the user choose a private key file
@@ -116,7 +118,7 @@ class SidebarViewProvider {
         const node = this.nodesById.get(context.sshOrganizerNode);
         if (!node || context.sshOrganizerKind !== node.type || !rowSupportsAction(node, action)) return;
 
-        if (action === 'runCommand' || action === 'startForward') {
+        if (action === 'runCommand' || action === 'startForward' || action === 'tags') {
             await this.handlers.runAction(action, node);
             return;
         }
@@ -157,6 +159,10 @@ class SidebarViewProvider {
                 break;
             case 'moveGroup':
                 this.handleMoveGroup(message);
+                break;
+            case 'setSort':
+                if (typeof message.value !== 'string') return;
+                Promise.resolve().then(() => this.handlers.setSort(message.value)).catch(() => {});
                 break;
             case 'pickIdentityFile':
                 Promise.resolve()
@@ -262,8 +268,17 @@ class SidebarViewProvider {
             else return;
         }
 
+        // Custom order: "before" or "after" another host.
+        let placement;
+        if (message.relativeTo !== undefined) {
+            const relative = this.nodesById.get(message.relativeTo);
+            if (relative?.type !== 'host' || !['before', 'after'].includes(message.place)) return;
+            if (sources.some((node) => node.host === relative.host)) return;
+            placement = { relativeTo: relative.host, place: message.place };
+        }
+
         Promise.resolve()
-            .then(() => this.handlers.moveHosts(sources.map((node) => node.host), target))
+            .then(() => this.handlers.moveHosts(sources.map((node) => node.host), target, placement))
             .then(
                 (createdGroupId) => {
                     if (createdGroupId) this.post({ type: 'revealGroup', key: nodeId({ type: 'group', id: createdGroupId }) });

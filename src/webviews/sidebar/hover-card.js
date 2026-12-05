@@ -14,8 +14,9 @@
      * @param {object} dependencies
      * @param {HTMLElement} dependencies.list
      * @param {() => boolean} dependencies.isBusy true while dragging or a menu or form is open
+     * @param {(name: string) => string | undefined} [dependencies.tagColor] color of a defined tag
      */
-    function createHoverCard({ list, isBusy }) {
+    function createHoverCard({ list, isBusy, tagColor = () => undefined }) {
         const card = createElement('div', 'hover-card');
         card.setAttribute('role', 'tooltip');
         card.hidden = true;
@@ -60,7 +61,16 @@
             }
             if (row.tags?.length) {
                 const tags = createElement('div', 'hover-tags');
-                for (const tag of row.tags) tags.append(createElement('span', 'hover-tag', '#' + tag));
+                for (const tag of row.tags) {
+                    const chip = createElement('span', 'hover-tag', '#' + tag);
+                    const color = tagColor(tag);
+                    if (color) {
+                        const dot = createElement('span', 'tag-dot');
+                        dot.style.backgroundColor = color;
+                        chip.prepend(dot);
+                    }
+                    tags.append(chip);
+                }
                 parts.push(tags);
             }
             if (row.note) parts.push(createElement('div', 'hover-note', row.note));
