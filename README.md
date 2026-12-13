@@ -20,13 +20,21 @@ SSH Organizer works with the SSH configuration you already have. Connections sti
 - **All your hosts in one place.** Your hosts from `~/.ssh/config` appear in the sidebar automatically. Search them by name, address or folder.
 - **Groups and favorites.** Put hosts into groups and subgroups, for example per customer, project or environment. Pin the ones you use most.
 - **Recent hosts.** The hosts you connected to last are always one click away.
-- **See what's open.** A green dot marks hosts that already have a VS Code window, and connecting switches to that window.
+- **Home page.** Every host one click away: favorites and recent hosts first, then each group as cards with their status. It opens by itself in a window with nothing open (you can turn that off), or with **SSH Organizer: Home**.
+- **See what's open.** A blue dot marks hosts that already have a VS Code window, and connecting switches to that window.
 - **Open in terminal.** Need to run one command? Open an `ssh` session in VS Code's terminal instead of a full remote window, optionally straight into a project folder.
-- **Saved commands.** Keep one-click commands per server (restart a service, tail a log) and run them in a terminal.
-- **Reachability check (optional).** See at a glance which servers don't answer: a red dot marks them.
+- **Saved commands.** Keep one-click commands per server (restart a service, tail a log) and run them in a terminal. Write `{{service}}` or `{{lines:100}}` to be asked for a value when it runs, run a command as root, or run it on several selected hosts at once.
+- **Server status (optional).** Turn on the status check and every host gets a green or red dot; a group shows how many of its hosts are down ("5 · 1 down"), and a yellow dot when some are.
+- **Icons and details at a glance.** Hosts get an icon from their name (`db-1` a database, `bastion` a shield, `nas` storage) and show `user@address · provider` and their tags after the name. Pick an icon yourself with **Icon** in the menu, for hosts and groups.
+- **Provider detection.** AWS, Hetzner, DigitalOcean, OVH, Google Cloud, Azure, Linode, Vultr, Contabo, Scaleway, Oracle Cloud, Tailscale or your LAN, recognized from the address alone, without any lookup.
+- **Filter chips.** The filter button shows chips for tags, providers and groups with their number of hosts. Several chips in one row mean *any of them*; rows together mean *all of them*.
+- **Set up an SSH key in one step.** Generate a new key or pick one, add it to the host, and copy it to the server (you type the server's password once, in the terminal). Hosts whose key file isn't on this computer get a warning sign.
+- **Test connection.** When a host won't connect, a checklist runs the steps `ssh` takes (configuration, name, port, key file, agent, server identity, login) and shows which one fails, with a button that fixes it. **Copy Report** puts the result on the clipboard.
+- **Disable a host.** Hide a host or a whole group from `ssh` and Remote - SSH without deleting it. **Enable** restores the lines exactly.
 - **Port forwards.** Save tunnels to a server's database or admin panel and start them with one click.
 - **Copy details.** Copy a hostname, alias, folder path or a ready-to-use `ssh` command, or a whole group as SSH config to share with a colleague.
 - **Find hosts by typing.** Click in the list and start typing a name, like in a file explorer: `w` jumps to the first host starting with "w", `web-0` narrows it down. Arrow keys move through the list.
+- **Keyboard shortcuts.** `F2` edits, `Ctrl+D` adds to favorites, `Delete` deletes, `Ctrl+Enter` opens a new window, `Alt+Enter` a terminal. The menus show them, and **Settings › Shortcuts** lists them all.
 - **Select several at once.** Ctrl/Cmd+click or Shift+click to move, color, favorite or delete several hosts in one go, or drag them all at once.
 - **Sort your way.** By name, newest or oldest first, or in your own order by dragging.
 - **Drag and drop.** Drag a host onto another host to create a group, onto a group to move it there, or along the guide lines to move it up or down a level. Drag groups to reorder or nest them.
@@ -65,6 +73,30 @@ Host web-01
 ```
 
 Existing hosts are never overwritten, and editing a host only changes the fields you changed. The key file and jump host stay in this computer's SSH configuration and are not synchronized; SSH Organizer only stores the path to your key, never the key itself. For other advanced options, edit your SSH configuration as usual: **SSH Organizer: Open SSH Configuration**.
+
+## Keyboard shortcuts
+
+Click the host list once, then:
+
+| Windows / Linux | macOS | Action |
+| --- | --- | --- |
+| `Enter` | `↩` | Connect (in the window chosen in the settings) |
+| `Ctrl+Enter` | `⌘↩` | Connect in a new window |
+| `Alt+Enter` | `⌥↩` | Open in a terminal |
+| `Shift+Enter` | `⇧↩` | Run a saved command |
+| `Ctrl+C` | `⌘C` | Copy the SSH command |
+| `F2` | `F2` | Edit the host, or rename the group |
+| `Ctrl+D` | `⌘D` | Add to or remove from favorites |
+| `Ctrl+Shift+D` | `⌘⇧D` | Duplicate the host |
+| `Delete` | `⌘⌫` | Delete the host, folder or group (asks first) |
+| `Ctrl+F` | `⌘F` | Search |
+| `Ctrl+Alt+S` | `⌃⌘S` | Quick Connect, from anywhere |
+
+With several hosts selected, the shortcuts apply to all of them where that makes sense.
+
+## When a host won't connect
+
+Right-click the host and choose **Test connection…**. SSH Organizer runs the steps `ssh` takes, one by one, with your own `ssh` program: what the configuration says, whether the name resolves, whether the SSH port answers, whether the key file exists and is private, what the SSH agent holds, whether the server is known, and one login attempt that never asks for a password. Each problem comes with a fix: **Make the Key Private**, **Set Up SSH Key…**, **Add Key to Agent**, **Use Only This Host's Key** (for "Too many authentication failures"), **Forget the Old Host Key…** (with a warning about what a changed server identity can mean) or **Edit Host**. Nothing changes unless you press one.
 
 ## Sync between computers
 
@@ -108,7 +140,7 @@ The cloud icon at the top of the sidebar shows the sync status. Hover over it fo
 
 - **No tracking.** SSH Organizer collects no telemetry or usage data.
 - **No accounts.** There's no sign-up and no SSH Organizer server.
-- **No hidden connections.** SSH Organizer only connects to the sync storage you choose and, if you turn on the reachability check, to your servers' SSH ports.
+- **No hidden connections.** SSH Organizer only connects to the sync storage you choose and, if you turn on the status check, to your servers' SSH ports. Providers are recognized from the address alone, without any lookup. **Test connection** and **Set up SSH key** run your own `ssh`, `ssh-keygen` and `ssh-add`, only when you start them.
 - **Your storage, your keys.** Synced data is end-to-end encrypted. Storage passwords and your master key are kept in your operating system's secure credential store.
 - **Good to know:** the organization data on your own computer, and files you export, are **not** encrypted. Treat exported files like any other sensitive configuration.
 

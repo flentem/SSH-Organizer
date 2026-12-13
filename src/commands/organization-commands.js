@@ -6,6 +6,7 @@ const grouping = require('../organization/grouping');
 const { isValidHostAlias } = require('../ssh/hosts');
 const { WARNING_LEVELS } = require('../organization/snapshot');
 const { toggleTag } = require('../organization/tags');
+const { isValidHostIcon, isValidGroupIcon } = require('../organization/host-icons');
 const {
     HEX_COLOR,
     requireGroupName,
@@ -29,6 +30,14 @@ const COLOR_CHOICES = [
     ['Cyan', '#22d3ee'],
     ['Gray', '#94a3b8'],
 ];
+
+/** An icon name for this kind of row, or undefined for null (no own icon). */
+function requireIcon(node, value) {
+    if (value === null || value === undefined) return undefined;
+    const valid = node.type === 'group' ? isValidGroupIcon(value) : isValidHostIcon(value);
+    if (!valid) throw new Error('Unknown icon');
+    return value === 'folder' ? undefined : value;
+}
 
 function newGroup(name, parentNode) {
     return { id: crypto.randomUUID(), name, parent: parentNode?.type === 'group' ? parentNode.id : null };
@@ -73,6 +82,11 @@ function createOrganizationFormHandlers(app) {
         async color(node, value) {
             const color = requireColorOrNull(value) || undefined;
             await app.updateOrganizer((organizer) => grouping.setNodeColor(organizer, node, color));
+        },
+
+        /** Set the icon of a host or group; null returns to the automatic or default icon. */
+        async icon(node, value) {
+            await app.updateOrganizer((organizer) => grouping.setNodeIcon(organizer, node, requireIcon(node, value)));
         },
 
         /** Add or remove one tag (from the Tags submenu). */
@@ -258,4 +272,4 @@ async function addExistingAlias(app, alias) {
     });
 }
 
-module.exports = { registerOrganizationCommands, createOrganizationFormHandlers, addExistingAlias };
+module.exports = { registerOrganizationCommands, createOrganizationFormHandlers, addExistingAlias, requireIcon };

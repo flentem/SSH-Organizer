@@ -8,15 +8,19 @@ const INTERVAL_MS = 60 * 1000;
 const TIMEOUT_MS = 3000;
 const CONCURRENCY = 8;
 
-/** Resolves 'up' when a TCP connection to host:port opens, otherwise 'down'. */
-function probe(connect, host, port, timeoutMs) {
+/**
+ * Resolves 'up' when a TCP connection to host:port opens, otherwise 'down'.
+ * With `withTime`, resolves `{ status, ms }` instead, `ms` being how long the answer took.
+ */
+function probe(connect, host, port, timeoutMs, withTime = false) {
+    const started = Date.now();
     return new Promise((resolve) => {
         let settled = false;
         const finish = (status, socket) => {
             if (settled) return;
             settled = true;
             socket?.destroy();
-            resolve(status);
+            resolve(withTime ? { status, ms: Date.now() - started } : status);
         };
         let socket;
         try {
@@ -36,7 +40,7 @@ function probe(connect, host, port, timeoutMs) {
  * @param {{ connect?: typeof net.connect, intervalMs?: number, timeoutMs?: number }} [options]
  */
 function createReachabilityChecker(app, { connect = net.connect, intervalMs = INTERVAL_MS, timeoutMs = TIMEOUT_MS } = {}) {
-    /** alias -> 'up' | 'down' */
+    /** alias -> { status: 'up' | 'down', ms, at } */
     let statuses = new Map();
     let timer;
     let running = null;
@@ -48,7 +52,7 @@ function createReachabilityChecker(app, { connect = net.connect, intervalMs = IN
     function candidates() {
         const catalog = app.catalog();
         return catalog.aliases.flatMap((alias) => {
-            if (catalog.localOptions?.[alias]?.proxyJump) return [];
+            if (catalog.localOptions?.[alias]?.proxyJump || catalog.disabledAliases?.has(alias)) return [];
             const target = catalog.localTargets[alias] || catalog.remoteTargets[alias];
             // Without a HostName, OpenSSH connects to the alias itself.
             if (!target && !catalog.localAliases.has(alias)) return [];
@@ -65,14 +69,15 @@ function createReachabilityChecker(app, { connect = net.connect, intervalMs = IN
             const worker = async () => {
                 while (queue.length && !disposed) {
                     const { alias, host, port } = queue.shift();
-                    results.set(alias, await probe(connect, host, port, timeoutMs));
+                    const { status, ms } = await probe(connect, host, port, timeoutMs, true);
+                    results.set(alias, { status, ms, at: Date.now() });
                 }
             };
             await Promise.all(Array.from({ length: CONCURRENCY }, worker));
             if (disposed || !enabled()) return;
-            const changed = results.size !== statuses.size || [...results].some(([alias, status]) => statuses.get(alias) !== status);
             statuses = results;
-            if (changed) app.notifyChanged();
+            // The answer times change on every check, so the list is redrawn every time.
+            app.notifyChanged();
         })().finally(() => {
             running = null;
         });
@@ -97,7 +102,11 @@ function createReachabilityChecker(app, { connect = net.connect, intervalMs = IN
         checkNow,
         update,
         /** 'up' | 'down' | undefined (not checked or check disabled). */
-        statusOf: (alias) => (enabled() ? statuses.get(alias) : undefined),
+        statusOf: (alias) => (enabled() ? statuses.get(alias)?.status : undefined),
+        /** `{ status, ms, at }` of the last check, or undefined. */
+        detailOf: (alias) => (enabled() ? statuses.get(alias) : undefined),
+        /** True while the check is switched on. */
+        isEnabled: enabled,
         dispose() {
             disposed = true;
             clearInterval(timer);

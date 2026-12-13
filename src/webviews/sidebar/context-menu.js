@@ -40,7 +40,47 @@
         copySshCommand: 'terminal',
         copyPath: 'copy',
         copyAsSshConfig: 'copy',
+        icon: 'auto',
+        testConnection: 'pulse',
+        setUpKey: 'key',
+        disableHost: 'power',
+        enableHost: 'power',
     };
+
+    /** Keyboard shortcuts shown next to menu items: action -> keys (see SHORTCUTS in row-actions.js). */
+    const KEY_HINTS = {
+        open: 'Mod+Enter',
+        openTerminal: 'Alt+Enter',
+        runCommand: 'Shift+Enter',
+        copySshCommand: 'Mod+C',
+        editHost: 'F2',
+        favorite: 'Mod+D',
+        duplicateHost: 'Mod+Shift+D',
+        deleteHost: 'Delete',
+        removeFolder: 'Delete',
+        deleteGroup: 'Delete',
+    };
+
+    /** The shortcut of an item on a row of this type, if any. */
+    function keyHint(type, action) {
+        if (type === 'group' && action === 'rename') return 'F2';
+        if (type === 'folder' && action === 'copyPath') return 'Mod+C';
+        if (type === 'folder' && !['open', 'openTerminal', 'removeFolder'].includes(action)) return undefined;
+        if (type === 'group' && action !== 'deleteGroup') return undefined;
+        return KEY_HINTS[action];
+    }
+
+    /**
+     * The shortcut shown after a menu item. Screen readers get it from `aria-keyshortcuts`
+     * on the button instead, so the item's name stays its label.
+     */
+    function appendKeyHint(button, keys) {
+        if (!keys) return;
+        const hint = createElement('span', 'key-hint', sidebar.formatKeys ? sidebar.formatKeys(keys) : keys);
+        hint.setAttribute('aria-hidden', 'true');
+        button.append(hint);
+        button.setAttribute('aria-keyshortcuts', keys.replace('Mod', 'Control'));
+    }
 
     /** Icons of the submenus that group actions. */
     const SUBMENU_ICONS = { copy: 'copy', edit: 'edit', organize: 'folder' };
@@ -63,6 +103,10 @@
         deleteGroup: 'Remove groups',
         copyAsSshConfig: 'Copy as SSH config',
         tags: 'Tags',
+        icon: 'Icon',
+        runCommand: 'Run a saved command on each…',
+        disableHost: 'Disable hosts',
+        enableHost: 'Enable hosts',
     };
 
     /** Actions that open a form in the sidebar instead of running directly. */
@@ -89,9 +133,8 @@
      * @param {(action: string, node?: object) => void} dependencies.openForm
      * @param {(action: string, node?: object) => void} dependencies.postAction
      * @param {(action: string, node: object, value: unknown) => void} dependencies.postForm
-     * @param {(tagNames: string[]) => void} [dependencies.applyTagFilter] show only hosts with these tags ([] = all)
      */
-    sidebar.createContextMenus = function createContextMenus({ state, openForm, postAction, postForm, applyTagFilter = () => {} }) {
+    sidebar.createContextMenus = function createContextMenus({ state, openForm, postAction, postForm }) {
         let menu = null;
         let submenu = null;
 
@@ -132,6 +175,7 @@
                 const button = createElement('button');
                 button.append(item.leading, document.createTextNode(item.label));
                 if (item.checked) button.append(sidebar.icon('check'));
+                appendKeyHint(button, item.hint);
                 button.onclick = (event) => {
                     event.stopPropagation();
                     close();
@@ -166,6 +210,20 @@
                 else icon.style.opacity = '0.4';
                 return { label, leading: icon, checked: (node.warning || null) === level, run: () => postForm('warning', node, level) };
             });
+        }
+
+        /** Icons for hosts and groups; "Automatic" (hosts) or "Folder" (groups) removes the own icon. */
+        function iconItems(node) {
+            const isGroup = node.type === 'group';
+            const reset = isGroup
+                ? { label: 'Folder (default)', leading: sidebar.icon('group'), checked: !node.ownIcon, run: () => postForm('icon', node, null) }
+                : { label: 'Automatic (from the name)', leading: sidebar.icon('auto'), checked: node.type !== 'bulk' && !node.ownIcon, run: () => postForm('icon', node, null) };
+            const choices = (state.settings.iconChoices || []).map(([name, label, color]) => {
+                const drawing = sidebar.icon(name);
+                if (color) drawing.style.color = color;
+                return { label, leading: drawing, checked: node.ownIcon === name, run: () => postForm('icon', node, name) };
+            });
+            return [reset, ...choices];
         }
 
         /** The host's saved commands; choosing one runs it in a terminal. */
@@ -205,41 +263,6 @@
             }));
             items.push({ label: names.length ? 'Manage tags…' : 'Create tags…', leading: sidebar.icon('settings'), run: () => postAction('manageTags') });
             return items;
-        }
-
-        /**
-         * The toolbar's tag filter: every tag with its color and number of hosts.
-         * @param {HTMLElement} anchor the toolbar button
-         * @param {string[]} active tags currently filtered on
-         */
-        function showTagFilter(anchor, active) {
-            close();
-            menu = createElement('div', 'menu tag-filter');
-            const usage = state.settings.tagUsage || {};
-            const names = [...new Set([...tagDefinitions().map((tag) => tag.name), ...Object.keys(usage)])];
-            const add = (label, leading, checked, run) => {
-                const button = createElement('button');
-                button.append(leading, document.createTextNode(label));
-                if (checked) button.append(sidebar.icon('check'));
-                button.onclick = (event) => {
-                    event.stopPropagation();
-                    close();
-                    run();
-                };
-                menu.append(button);
-            };
-            menu.append(createElement('div', 'menu-title', 'Filter by tag'));
-            add('All hosts', sidebar.icon('host'), !active.length, () => applyTagFilter([]));
-            for (const name of names) {
-                const count = usage[name] || 0;
-                add(name + ' (' + count + ')', tagDot(name), active.includes(name), () => applyTagFilter([name]));
-            }
-            if (!names.length) menu.append(createElement('div', 'menu-empty', 'No tags yet'));
-            add(names.length ? 'Manage tags…' : 'Create tags…', sidebar.icon('settings'), false, () => postAction('manageTags'));
-            document.body.append(menu);
-            const rect = anchor.getBoundingClientRect();
-            menu.style.left = Math.max(2, Math.min(rect.right - menu.offsetWidth, innerWidth - menu.offsetWidth - 3)) + 'px';
-            menu.style.top = Math.min(rect.bottom + 2, innerHeight - menu.offsetHeight - 3) + 'px';
         }
 
         const SORT_LABELS = [
@@ -336,6 +359,7 @@
         /** Items whose submenu is built from live data (colors, tags, commands, ...). */
         const LIVE_SUBMENUS = {
             color: (node) => colorItems(node),
+            icon: (node) => iconItems(node),
             warning: (node) => warningItems(node),
             tags: (node) => tagItems(node, [node]),
             runCommand: (node) => commandItems(node),
@@ -354,6 +378,9 @@
             if (action === 'openLink') return Boolean(node.link);
             if (action === 'runCommand') return Boolean(node.commands?.length);
             if (action === 'startForward') return Boolean(node.forwards?.length);
+            if (action === 'disableHost') return node.type === 'group' ? (node.hostCount || 0) > (node.disabledCount || 0) : !node.disabled;
+            if (action === 'enableHost') return node.type === 'group' ? (node.disabledCount || 0) > 0 : Boolean(node.disabled);
+            if (action === 'testConnection' || action === 'setUpKey') return !node.disabled;
             return true;
         }
 
@@ -365,6 +392,7 @@
                 return createSubmenuItem(entry.label, SUBMENU_ICONS[entry.submenu] || 'more', () => items.map(([action, label]) => ({
                     label,
                     leading: sidebar.icon(ACTION_ICONS[action]),
+                    hint: keyHint(node.type, action),
                     run: () => runMenuAction(action, node),
                 })));
             }
@@ -374,6 +402,7 @@
             const button = createElement('button');
             if (DANGER_ACTIONS.includes(action)) button.classList.add('danger');
             button.append(sidebar.icon(ACTION_ICONS[action]), document.createTextNode(label));
+            appendKeyHint(button, keyHint(node.type, action));
             button.onmouseenter = closeSubmenu;
             button.onclick = () => runMenuAction(action, node);
             return button;
@@ -415,6 +444,7 @@
             if (!actions.length) menu.append(createElement('div', 'menu-empty', 'No action applies to all selected items'));
             const entries = actions.map((action) => {
                 if (action === 'color') return createSubmenuItem(BULK_LABELS.color, ACTION_ICONS.color, () => colorItems(selection));
+                if (action === 'icon') return createSubmenuItem(BULK_LABELS.icon, ACTION_ICONS.icon, () => iconItems(selection));
                 if (action === 'tags') return createSubmenuItem(BULK_LABELS.tags, ACTION_ICONS.tags, () => tagItems(selection, rows));
                 const button = createElement('button');
                 if (DANGER_ACTIONS.includes(action)) button.classList.add('danger');
@@ -478,6 +508,6 @@
             else close();
         }
 
-        return { close, isOpen, containsTarget, openFromButton, handleRowContextMenu, showBulkMenu, showTagFilter, showSortMenu };
+        return { close, isOpen, containsTarget, openFromButton, handleRowContextMenu, showBulkMenu, showSortMenu };
     };
 })(window.SshOrganizerSidebar = window.SshOrganizerSidebar || {});

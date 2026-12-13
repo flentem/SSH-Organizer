@@ -1,0 +1,370 @@
+/* SSH Organizer Home page. */
+
+/* ---- Banner ---- */
+
+.banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    padding: 26px 32px;
+    border-radius: 14px;
+    color: #fff;
+    background: linear-gradient(120deg, #0b1d3a 0%, #12305f 60%, #173f7a 100%);
+    overflow: hidden;
+}
+
+.banner h1 {
+    font-size: 28px;
+    letter-spacing: -.3px;
+}
+
+.banner p {
+    margin: 0 0 18px;
+    color: #c9d6ea;
+    font-size: 15px;
+}
+
+.counters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.counter {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 14px;
+    border: 0;
+    border-radius: 16px;
+    color: #fff;
+    background: #ffffff1f;
+    font-size: 13px;
+}
+
+button.counter:hover {
+    background: #ffffff33;
+}
+
+button.counter[aria-pressed=true] {
+    background: #ffffff;
+    color: #0b1d3a;
+}
+
+.counter .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+}
+
+.dot.up { background: #4ade80; }
+.dot.down { background: #f87171; }
+
+.banner-art {
+    width: 300px;
+    height: auto;
+    flex: none;
+}
+
+.art-lines path {
+    fill: none;
+    stroke: #9cc3ff;
+    stroke-width: 1.6;
+    stroke-dasharray: 2 5;
+    stroke-linecap: round;
+}
+
+.art-window rect {
+    fill: #2f6fe0;
+    stroke: #cfe0ff;
+    stroke-width: 2;
+}
+
+.art-window path {
+    fill: none;
+    stroke: #cfe0ff;
+    stroke-width: 2;
+}
+
+.art-window circle {
+    fill: #cfe0ff;
+}
+
+.art-window .art-prompt {
+    stroke: #fff;
+    stroke-width: 4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.art-server rect {
+    fill: #e8f0ff;
+    stroke: #5a8fe8;
+    stroke-width: 1.5;
+}
+
+.art-server circle.up { fill: #22c55e; }
+.art-server circle.down { fill: #ef4444; }
+
+@media (max-width: 720px) {
+    .banner-art {
+        display: none;
+    }
+}
+
+/* ---- Search and buttons ---- */
+
+.toolbar {
+    display: flex;
+    gap: 10px;
+    margin-top: 20px;
+}
+
+.toolbar input {
+    flex: 1;
+    min-width: 0;
+    padding: 9px 12px;
+    color: var(--vscode-input-foreground);
+    background: var(--vscode-input-background);
+    border: 1px solid var(--vscode-input-border, transparent);
+    border-radius: 4px;
+    font: inherit;
+    font-size: 14px;
+    outline: none;
+}
+
+.toolbar input:focus {
+    border-color: var(--vscode-focusBorder);
+}
+
+.toolbar button {
+    padding: 8px 16px;
+}
+
+.startup {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 10px;
+    color: var(--vscode-descriptionForeground);
+    font-size: 12px;
+}
+
+/* ---- Sections ---- */
+
+.section-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 26px 0 12px;
+}
+
+.section-head button.fold {
+    padding: 2px;
+    color: var(--vscode-foreground);
+    background: none;
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.section-head button.fold svg {
+    width: 12px;
+    height: 12px;
+    transition: transform 120ms;
+}
+
+.section-head.collapsed button.fold svg {
+    transform: rotate(-90deg);
+}
+
+.section-head .count {
+    color: var(--vscode-descriptionForeground);
+}
+
+.section-head .down-count {
+    color: var(--vscode-charts-red, #f87171);
+}
+
+.section-head .rule {
+    flex: 1;
+    height: 1px;
+    background: var(--vscode-panel-border, #8883);
+}
+
+.section-head .link {
+    padding: 0;
+    color: var(--vscode-textLink-foreground);
+    background: none;
+}
+
+.section-head .link:hover {
+    text-decoration: underline;
+}
+
+.group-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--vscode-charts-blue, #60a5fa);
+}
+
+.subsection-title {
+    margin: 16px 0 10px 24px;
+    color: var(--vscode-descriptionForeground);
+    font-size: 11px;
+    letter-spacing: .8px;
+    text-transform: uppercase;
+}
+
+.subsection-title .count {
+    margin-left: 8px;
+}
+
+.subsection .cards {
+    margin-left: 24px;
+}
+
+/* ---- Host cards ---- */
+
+.cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 12px;
+}
+
+.card {
+    position: relative;
+    padding: 12px 14px;
+    border: 1px solid var(--vscode-panel-border, #8884);
+    border-radius: 8px;
+    background: var(--vscode-editorWidget-background, #252526);
+    cursor: pointer;
+    min-width: 0;
+}
+
+.card:hover,
+.card:focus {
+    border-color: var(--vscode-focusBorder);
+    outline: none;
+}
+
+.card.disabled {
+    opacity: .55;
+}
+
+.card-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.card-title .name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.card-title .star {
+    color: var(--vscode-charts-yellow, #facc15);
+    fill: currentColor;
+    width: 14px;
+    height: 14px;
+}
+
+.card-icon {
+    position: relative;
+    display: inline-flex;
+}
+
+.card-icon .status {
+    position: absolute;
+    right: -3px;
+    bottom: -2px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    box-shadow: 0 0 0 2px var(--vscode-editorWidget-background, #252526);
+}
+
+.status.up { background: var(--vscode-charts-green, #4ade80); }
+.status.down { background: var(--vscode-charts-red, #f87171); }
+.status.unknown {
+    background: var(--vscode-editorWidget-background, #252526);
+    border: 1.5px solid var(--vscode-descriptionForeground);
+}
+
+.card-detail {
+    margin-top: 4px;
+    color: var(--vscode-descriptionForeground);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.card-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 8px;
+}
+
+.card-tags:empty {
+    display: none;
+}
+
+.tag {
+    padding: 0 8px;
+    border: 1px solid var(--vscode-panel-border, #8885);
+    border-radius: 10px;
+    font-size: 11px;
+    color: var(--vscode-descriptionForeground);
+}
+
+/* Buttons appear when pointing at a card. */
+.card-actions {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    display: none;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 5px;
+    background: var(--vscode-editorWidget-background, #252526);
+}
+
+.card:hover .card-actions,
+.card:focus-within .card-actions {
+    display: flex;
+}
+
+.card-actions button {
+    padding: 4px;
+    background: none;
+    color: var(--vscode-foreground);
+}
+
+.card-actions button:hover {
+    background: var(--vscode-toolbar-hoverBackground, #5a5d5e50);
+}
+
+.empty {
+    margin: 30px 0;
+    color: var(--vscode-descriptionForeground);
+}
+
+.keys {
+    margin-top: 36px;
+    font-size: 12px;
+}
+
+kbd {
+    padding: 0 4px;
+    border: 1px solid var(--vscode-panel-border, #8886);
+    border-radius: 3px;
+    font: inherit;
+    font-size: 11px;
+}

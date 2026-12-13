@@ -2,7 +2,7 @@
 // Tracks the local OpenSSH configuration used by Microsoft Remote - SSH.
 const os = require('os');
 const path = require('path');
-const { readHostAliases, readConnectionTargets, readHostOptions, expandHome } = require('./config-reader');
+const { readHostAliases, readConnectionTargets, readHostOptions, readDisabledHosts, expandHome } = require('./config-reader');
 
 /**
  * Resolve the SSH configuration file the same way Remote - SSH does.
@@ -31,6 +31,8 @@ class SshConfigService {
         this.targets = {};
         /** IdentityFile/ProxyJump of simple Host blocks in the main file; local only, never synchronized. */
         this.options = {};
+        /** Hosts disabled with SSH Organizer (commented out), with their HostName/User/Port. */
+        this.disabled = {};
     }
 
     configFile() {
@@ -44,9 +46,11 @@ class SshConfigService {
         try {
             this.targets = readConnectionTargets(file);
             this.options = readHostOptions(file);
+            this.disabled = readDisabledHosts(file);
         } catch {
             this.targets = {};
             this.options = {};
+            this.disabled = {};
         }
     }
 
@@ -57,6 +61,16 @@ class SshConfigService {
 
     hasAlias(alias) {
         return this.aliases.includes(alias);
+    }
+
+    /** True when the host is disabled (commented out) and not also defined normally. */
+    isDisabled(alias) {
+        return Object.hasOwn(this.disabled, alias) && !this.hasAlias(alias);
+    }
+
+    /** Connection details of disabled hosts that have a HostName. */
+    disabledTargets() {
+        return Object.fromEntries(Object.entries(this.disabled).filter(([alias, target]) => target.hostname && !this.hasAlias(alias)));
     }
 }
 

@@ -147,6 +147,28 @@ function setNodeColor(organizer, node, color) {
     if (color) metadata.folderColors.push({ path: node.folder, color });
 }
 
+/** Set or (with undefined) remove the own icon of a host or group. */
+function setNodeIcon(organizer, node, icon) {
+    if (node.type === 'group') {
+        const group = findGroup(organizer, node.id);
+        if (!group) return;
+        if (icon) group.icon = icon;
+        else delete group.icon;
+        return;
+    }
+    const metadata = ensureHost(organizer, node.host);
+    if (icon) metadata.icon = icon;
+    else delete metadata.icon;
+}
+
+/** Every host alias in a group or its subgroups. */
+function hostsInGroup(organizer, groupId, aliases) {
+    return aliases.filter((alias) => {
+        const group = organizer.hosts[alias]?.group;
+        return Boolean(group) && isWithinGroup(organizer, group, groupId);
+    });
+}
+
 /**
  * The connection warning that applies to a host: the nearest group up the hierarchy that
  * has one. @returns {{ level: 'caution' | 'danger', group: object } | null}
@@ -245,4 +267,6 @@ module.exports = {
     addRemoteFolder,
     removeRemoteFolder,
     setNodeColor,
+    setNodeIcon,
+    hostsInGroup,
 };

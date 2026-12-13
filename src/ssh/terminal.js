@@ -30,12 +30,13 @@ function resolveSshExecutable(vscode) {
  * @param {string} options.alias SSH alias to connect to
  * @param {string} [options.folder] remote folder to change into
  * @param {string} [options.command] command to run first; the remote shell stays open afterwards
+ * @param {boolean} [options.stay] false: after the command, show its exit code and end the session
  * @param {{ localPort: number, remoteHost: string, remotePort: number }} [options.forward] only forward a port
  * @param {string} [options.sshPath] the OpenSSH client, `ssh` by default
  * @param {string} [options.configFile] SSH configuration; passed with -F unless it is the default
  * @returns {{ shellPath: string, shellArgs: string[] }}
  */
-function buildSshTerminalCommand({ alias, folder, command, forward, sshPath = 'ssh', configFile }) {
+function buildSshTerminalCommand({ alias, folder, command, stay = true, forward, sshPath = 'ssh', configFile }) {
     if (!isValidHostAlias(alias)) throw new Error('Invalid SSH alias');
     const args = [];
     const defaultConfig = path.join(os.homedir(), '.ssh', 'config');
@@ -51,7 +52,10 @@ function buildSshTerminalCommand({ alias, folder, command, forward, sshPath = 's
         if (typeof command !== 'string' || !command.trim() || /[\u0000-\u001f\u007f]/.test(command)) throw new Error('Invalid command');
         // The command is quoted and run with eval, so its own syntax (a "#" comment, a trailing
         // "&") cannot affect starting the interactive shell afterwards.
-        args.push('-t', alias, 'eval ' + quoteForPosixShell(command) + '; exec "$SHELL" -l');
+        const after = stay
+            ? 'exec "$SHELL" -l'
+            : 'status=$?; printf \'\\n[exit code %s] Press Enter to close.\' "$status"; read -r _';
+        args.push('-t', alias, 'eval ' + quoteForPosixShell(command) + '; ' + after);
     } else if (folder !== undefined) {
         if (!isValidRemoteFolder(folder)) throw new Error('Invalid remote folder');
         // -t: the remote command gets an interactive terminal.

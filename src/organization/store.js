@@ -22,6 +22,10 @@ const STATE_KEYS = Object.freeze({
     lastConnected: 'lastConnected',
     /** Windows connected to SSH hosts on this computer, renewed while they are open. */
     openWindows: 'openWindows',
+    /** Last answers to the questions of saved commands (`{{name}}`). This computer only. */
+    commandAnswers: 'commandAnswers',
+    /** The version that ran last, to show What's New once after an update. */
+    lastVersion: 'lastVersion',
 });
 
 /** Hosts whose last connection time is remembered; older entries are dropped. */
@@ -46,6 +50,12 @@ const DEFAULT_PREFERENCES = Object.freeze({
     showTooltips: true,
     showGuides: true,
     checkReachability: false,
+    /** Choose an icon from a host's name ("db-1" gets a database) when it has none of its own. */
+    autoIcons: true,
+    /** Show `user@host · provider` after each host's name. */
+    showDetails: true,
+    /** Open the Home page by itself: in a window without folder or connection, or never. */
+    homeOnStartup: 'emptyWindow',
     /** Context menu items the user hid in the settings, e.g. `host.duplicateHost`. */
     hiddenMenuItems: Object.freeze([]),
 });
@@ -58,8 +68,12 @@ const PREFERENCE_CHOICES = Object.freeze({
     defaultWindow: ['current', 'new'],
     contextMenu: ['native', 'custom'],
     sortHosts: ['name', 'newest', 'oldest', 'custom'],
+    homeOnStartup: ['emptyWindow', 'never'],
 });
-const BOOLEAN_PREFERENCES = ['animations', 'doubleClickToConnect', 'favorites', 'showRecent', 'rememberFolders', 'inheritColors', 'expandGroups', 'showTooltips', 'showGuides', 'checkReachability'];
+const BOOLEAN_PREFERENCES = ['animations', 'doubleClickToConnect', 'favorites', 'showRecent', 'rememberFolders', 'inheritColors', 'expandGroups', 'showTooltips', 'showGuides', 'checkReachability', 'autoIcons', 'showDetails'];
+
+/** Answers remembered per host and command: at most this many entries. */
+const MAX_COMMAND_ANSWERS = 500;
 
 const clone = (value) => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
 
@@ -85,7 +99,9 @@ function mergeEncodedHostKeys(hosts) {
 }
 
 /** Validate preferences posted by the settings Webview and return only known keys. */
-function validatePreferences(value) {
+function validatePreferences(input) {
+    // Preferences added in later versions may be missing from what an older page sends.
+    const value = input && typeof input === 'object' ? { ...DEFAULT_PREFERENCES, ...input } : input;
     const valid = value
         && Object.entries(PREFERENCE_CHOICES).every(([key, choices]) => choices.includes(value[key]))
         && BOOLEAN_PREFERENCES.every((key) => typeof value[key] === 'boolean');
@@ -204,6 +220,34 @@ class OrganizerStore {
         const entries = Object.entries(this.readOpenWindows()).filter(([id, existing]) => id !== windowId && now - existing.at <= staleAfterMs);
         if (entry) entries.push([windowId, entry]);
         await this.globalState.update(STATE_KEYS.openWindows, Object.fromEntries(entries));
+    }
+
+    /**
+     * Remembered answers to a saved command's questions: `{ name: answer }`.
+     * @param {string} key host alias and command, see `commandAnswerKey`
+     */
+    readCommandAnswers(key) {
+        const stored = this.globalState.get(STATE_KEYS.commandAnswers, {});
+        const answers = stored && typeof stored === 'object' && !Array.isArray(stored) ? stored[key] : undefined;
+        if (!answers || typeof answers !== 'object' || Array.isArray(answers)) return {};
+        return Object.fromEntries(Object.entries(answers).filter(([, answer]) => typeof answer === 'string'));
+    }
+
+    async writeCommandAnswers(key, answers) {
+        const stored = this.globalState.get(STATE_KEYS.commandAnswers, {});
+        const entries = Object.entries(stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {})
+            .filter(([existing]) => existing !== key);
+        entries.push([key, answers]);
+        await this.globalState.update(STATE_KEYS.commandAnswers, Object.fromEntries(entries.slice(-MAX_COMMAND_ANSWERS)));
+    }
+
+    readLastVersion() {
+        const stored = this.globalState.get(STATE_KEYS.lastVersion);
+        return typeof stored === 'string' ? stored : undefined;
+    }
+
+    async writeLastVersion(version) {
+        await this.globalState.update(STATE_KEYS.lastVersion, version);
     }
 
     async clearRecentHosts() {

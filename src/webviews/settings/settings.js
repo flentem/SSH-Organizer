@@ -33,6 +33,8 @@
         folder: '<path d="M3 5h7l3 3h8v12H3z"/>',
         refresh: '<path d="M20 10a8 8 0 1 0-2 8m2-14v6h-6"/>',
         download: '<path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4"/>',
+        keyboard: '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
+        home: '<path d="m3 11 9-7 9 7"/><path d="M5 9.5V20h5v-6h4v6h5V9.5"/>',
     };
     const icon = (name) => createIcon(ICONS, name, 'gear');
 
@@ -52,6 +54,9 @@
         showTooltips: true,
         showGuides: true,
         checkReachability: false,
+        autoIcons: true,
+        showDetails: true,
+        homeOnStartup: 'emptyWindow',
         hiddenMenuItems: [],
     };
 
@@ -59,6 +64,7 @@
         ['general', 'General', 'gear'],
         ['appearance', 'Appearance', 'gear'],
         ['menu', 'Context menu', 'menu'],
+        ['shortcuts', 'Shortcuts', 'keyboard'],
         ['tags', 'Tags', 'tag'],
         ['sync', 'Cloud sync', 'cloud'],
         ['backups', 'Backups', 'history'],
@@ -324,7 +330,7 @@
         addHeading('Appearance', 'Customize the connection list on this computer.');
         const current = preferences();
         const section = addSection('Connection list');
-        const iconSelect = addSelect(section, 'Connection icon', current.icon || 'monitor', [['monitor', 'Monitor'], ['server', 'Server'], ['terminal', 'Terminal']]);
+        const iconSelect = addSelect(section, 'Default host icon', current.icon || 'monitor', [['monitor', 'Monitor'], ['server', 'Server'], ['terminal', 'Terminal']]);
         const density = addSelect(section, 'List density', current.density || 'compact', [['compact', 'Compact'], ['comfortable', 'Comfortable']]);
         const sortHosts = addSelect(section, 'Sort hosts by', current.sortHosts || 'name', [
             ['name', 'Name (A–Z)'],
@@ -332,12 +338,18 @@
             ['oldest', 'Oldest first'],
             ['custom', 'Custom order (drag hosts to reorder)'],
         ]);
+        const autoIcons = addCheckbox(section, 'Choose host icons from their names', current.autoIcons !== false,
+            'For example a database for "db-1" and a shield for "bastion". A host\'s own icon (Icon in its menu) always wins.');
+        const showDetails = addCheckbox(section, 'Show address, provider and tags after host names', current.showDetails !== false,
+            'For example "deploy@203.0.113.21 · Hetzner · #prod". The provider is recognized from the address, without any lookup.');
         const animations = addCheckbox(section, 'Enable interface animations', current.animations !== false);
         const inheritColors = addCheckbox(section, 'Inherit parent group colors', current.inheritColors !== false);
         section.append(primaryButton('Save changes', 'gear', () => savePreferences({
             icon: iconSelect.value,
             density: density.value,
             sortHosts: sortHosts.value,
+            autoIcons: autoIcons.checked,
+            showDetails: showDetails.checked,
             animations: animations.checked,
             inheritColors: inheritColors.checked,
         })));
@@ -366,8 +378,11 @@
         const rememberFolders = addCheckbox(connection, 'Automatically remember opened remote folders', current.rememberFolders !== false);
         const expandGroups = addCheckbox(connection, 'Expand newly created groups', current.expandGroups !== false);
         const checkReachability = addCheckbox(connection, 'Check whether servers are reachable', current.checkReachability === true,
-            'Every minute, tries to open a connection to each server\'s SSH port (without logging in) and marks servers that do not answer with a red dot. Off by default because it connects to your servers.');
+            'Every minute, tries to open a connection to each server\'s SSH port (without logging in). Hosts get a green or red dot, groups show how many hosts are down. Off by default because it connects to your servers.');
+        const homeOnStartup = addCheckbox(connection, 'Open the Home page in a window with nothing open', current.homeOnStartup !== 'never',
+            'A page with every host one click away. It never opens by itself in a window that has a folder, a file or a connection.');
         connection.append(primaryButton('Save preferences', 'gear', () => savePreferences({
+            homeOnStartup: homeOnStartup.checked ? 'emptyWindow' : 'never',
             defaultWindow: defaultWindow.value,
             doubleClickToConnect: doubleClick.checked,
             favorites: favorites.checked,
@@ -376,6 +391,9 @@
             expandGroups: expandGroups.checked,
             checkReachability: checkReachability.checked,
         })));
+
+        addActionRow(addSection('Home page'), 'SSH Home', 'Favorites, recent hosts and every group as cards, with search and the status of each server.',
+            button('Open Home', 'home', () => runAction('home')));
 
         const sshConfig = addSection('SSH configuration');
         addActionRow(sshConfig, 'Open SSH configuration', 'Edit your existing OpenSSH configuration.',
@@ -429,6 +447,26 @@
         save.append(button('Show all items', 'menu', () => {
             for (const [, checkbox] of checkboxes) checkbox.checked = true;
         }));
+    }
+
+    function renderShortcutsPage() {
+        addHeading('Shortcuts', 'Click the host list once, then use these keys. The menus show them too.');
+        const isMac = /Mac|iPhone|iPad/.test(navigator.platform || '');
+        const format = (keys) => (isMac
+            ? keys.split('+').map((part) => ({ Mod: '⌘', Shift: '⇧', Alt: '⌥', Enter: '↩', Delete: '⌘⌫' })[part] || part).join('')
+            : keys.replace('Mod', 'Ctrl'));
+        const section = addSection('Host list');
+        const table = createElement('table', 'shortcut-table');
+        for (const [keys, description] of settings.shortcuts || []) {
+            const row = createElement('tr');
+            const key = createElement('td');
+            key.append(createElement('kbd', '', format(keys)));
+            row.append(key, createElement('td', '', description));
+            table.append(row);
+        }
+        section.append(table);
+        addNote(section, 'Ctrl+Shift+D (duplicate) and Ctrl+Alt+S (Quick Connect) are VS Code keybindings and can be changed there.');
+        section.append(button('Customize in VS Code…', 'keyboard', () => runAction('openKeybindings')));
     }
 
     /** Colors offered for new tags, in turn. */
@@ -572,6 +610,8 @@
         const links = addSection('Help');
         addActionRow(links, 'Getting started', 'A short tour of adding hosts, groups, Quick Connect, import and sync.',
             button('Get started', 'info', () => runAction('getStarted')));
+        addActionRow(links, 'What\'s new', 'The features of this version, each with a button to try it.',
+            button('What\'s new', 'info', () => runAction('whatsNew')));
         addActionRow(links, 'sshorganizer.com', 'Documentation, news and support.',
             button('Visit website', 'globe', () => runAction('openWebsite')));
 
@@ -591,6 +631,7 @@
         drag: renderDragPage,
         tags: renderTagsPage,
         menu: renderMenuPage,
+        shortcuts: renderShortcutsPage,
         transfer: renderTransferPage,
         security: renderSecurityPage,
         about: renderAboutPage,

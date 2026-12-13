@@ -2,7 +2,7 @@
   "name": "ssh-organizer",
   "displayName": "SSH Organizer",
   "description": "Organize Remote - SSH hosts into groups, favorites and remote folders, with optional end-to-end encrypted synchronization to storage you control.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "publisher": "FlentemBV",
   "license": "MIT",
   "icon": "media/icon.png",
@@ -480,6 +480,172 @@
         "command": "sshOrganizer.native.warning.danger",
         "title": "Danger (red banner)",
         "category": "SSH Organizer"
+      },
+      {
+        "command": "sshOrganizer.home",
+        "title": "Home",
+        "category": "SSH Organizer",
+        "icon": "$(home)"
+      },
+      {
+        "command": "sshOrganizer.whatsNew",
+        "title": "What's New",
+        "category": "SSH Organizer"
+      },
+      {
+        "command": "sshOrganizer.testConnection",
+        "title": "Test Connection…",
+        "category": "SSH Organizer"
+      },
+      {
+        "command": "sshOrganizer.setUpKey",
+        "title": "Set Up SSH Key…",
+        "category": "SSH Organizer"
+      },
+      {
+        "command": "sshOrganizer.disableHost",
+        "title": "Disable Host",
+        "category": "SSH Organizer"
+      },
+      {
+        "command": "sshOrganizer.enableHost",
+        "title": "Enable Host",
+        "category": "SSH Organizer"
+      },
+      {
+        "command": "sshOrganizer.runCommandOnHosts",
+        "title": "Run Saved Command on Hosts",
+        "category": "SSH Organizer"
+      },
+      {
+        "command": "sshOrganizer.listShortcut",
+        "title": "Host List Shortcut",
+        "category": "SSH Organizer"
+      },
+      {
+        "command": "sshOrganizer.openKeybindings",
+        "title": "Customize Keyboard Shortcuts",
+        "category": "SSH Organizer"
+      },
+      {
+        "command": "sshOrganizer.native.testConnection",
+        "title": "Test Connection…",
+        "category": "SSH Organizer"
+      },
+      {
+        "command": "sshOrganizer.native.setUpKey",
+        "title": "Set Up SSH Key…",
+        "category": "SSH Organizer"
+      },
+      {
+        "command": "sshOrganizer.native.disableHost",
+        "title": "Disable Host",
+        "category": "SSH Organizer"
+      },
+      {
+        "command": "sshOrganizer.native.enableHost",
+        "title": "Enable Host",
+        "category": "SSH Organizer"
+      },
+      {
+        "command": "sshOrganizer.native.disableGroupHosts",
+        "title": "Disable Its Hosts",
+        "category": "SSH Organizer"
+      },
+      {
+        "command": "sshOrganizer.native.enableGroupHosts",
+        "title": "Enable Its Hosts",
+        "category": "SSH Organizer"
+      },
+      {
+        "command": "sshOrganizer.native.icon.auto",
+        "title": "Automatic / Default",
+        "category": "SSH Organizer"
+      },
+      {
+        "command": "sshOrganizer.native.icon.server",
+        "title": "Server",
+        "category": "SSH Organizer"
+      },
+      {
+        "command": "sshOrganizer.native.icon.monitor",
+        "title": "Computer",
+        "category": "SSH Organizer"
+      },
+      {
+        "command": "sshOrganizer.native.icon.globe",
+        "title": "Web server",
+        "category": "SSH Organizer"
+      },
+      {
+        "command": "sshOrganizer.native.icon.database",
+        "title": "Database",
+        "category": "SSH Organizer"
+      },
+      {
+        "command": "sshOrganizer.native.icon.shield",
+        "title": "Bastion / firewall",
+        "category": "SSH Organizer"
+      },
+      {
+        "command": "sshOrganizer.native.icon.cloud",
+        "title": "Cloud",
+        "category": "SSH Organizer"
+      },
+      {
+        "command": "sshOrganizer.native.icon.container",
+        "title": "Containers",
+        "category": "SSH Organizer"
+      },
+      {
+        "command": "sshOrganizer.native.icon.storage",
+        "title": "Storage / backup",
+        "category": "SSH Organizer"
+      },
+      {
+        "command": "sshOrganizer.native.icon.mail",
+        "title": "Mail",
+        "category": "SSH Organizer"
+      },
+      {
+        "command": "sshOrganizer.native.icon.network",
+        "title": "Router / network",
+        "category": "SSH Organizer"
+      },
+      {
+        "command": "sshOrganizer.native.icon.chart",
+        "title": "Monitoring",
+        "category": "SSH Organizer"
+      },
+      {
+        "command": "sshOrganizer.native.icon.tools",
+        "title": "Build / CI",
+        "category": "SSH Organizer"
+      },
+      {
+        "command": "sshOrganizer.native.icon.git",
+        "title": "Git",
+        "category": "SSH Organizer"
+      },
+      {
+        "command": "sshOrganizer.native.icon.chip",
+        "title": "Raspberry Pi / IoT",
+        "category": "SSH Organizer"
+      },
+      {
+        "command": "sshOrganizer.native.icon.home",
+        "title": "Home",
+        "category": "SSH Organizer"
+      },
+      {
+        "command": "sshOrganizer.native.icon.flask",
+        "title": "Test / staging",
+        "category": "SSH Organizer"
+      },
+      {
+        "command": "sshOrganizer.native.icon.terminal",
+        "title": "Terminal",
+        "category": "SSH Organizer"
       }
     ],
     "configuration": {
@@ -514,6 +680,10 @@
       {
         "id": "sshOrganizer.native.organize",
         "label": "Organize"
+      },
+      {
+        "id": "sshOrganizer.native.icons",
+        "label": "Icon"
       }
     ],
     "menus": {
@@ -589,6 +759,11 @@
           "group": "2_details@4"
         },
         {
+          "submenu": "sshOrganizer.native.icons",
+          "when": "webviewId == sshOrganizer && webviewSection == sshOrganizerRow && sshOrganizerKind == host && !sshOrganizerHide_icon || webviewId == sshOrganizer && webviewSection == sshOrganizerRow && sshOrganizerKind == group && !sshOrganizerHide_icon",
+          "group": "2_details@5"
+        },
+        {
           "submenu": "sshOrganizer.native.edit",
           "when": "webviewId == sshOrganizer && webviewSection == sshOrganizerRow && sshOrganizerKind == host",
           "group": "3_manage@1"
@@ -597,6 +772,36 @@
           "submenu": "sshOrganizer.native.organize",
           "when": "webviewId == sshOrganizer && webviewSection == sshOrganizerRow && sshOrganizerKind == host",
           "group": "3_manage@2"
+        },
+        {
+          "command": "sshOrganizer.native.testConnection",
+          "when": "webviewId == sshOrganizer && webviewSection == sshOrganizerRow && sshOrganizerKind == host && !sshOrganizerDisabled && !sshOrganizerHide_testConnection",
+          "group": "3b_tools@1"
+        },
+        {
+          "command": "sshOrganizer.native.setUpKey",
+          "when": "webviewId == sshOrganizer && webviewSection == sshOrganizerRow && sshOrganizerKind == host && !sshOrganizerDisabled && !sshOrganizerHide_setUpKey",
+          "group": "3b_tools@2"
+        },
+        {
+          "command": "sshOrganizer.native.disableHost",
+          "when": "webviewId == sshOrganizer && webviewSection == sshOrganizerRow && sshOrganizerKind == host && sshOrganizerCanDisable && !sshOrganizerHide_disableHost",
+          "group": "3b_tools@3"
+        },
+        {
+          "command": "sshOrganizer.native.enableHost",
+          "when": "webviewId == sshOrganizer && webviewSection == sshOrganizerRow && sshOrganizerKind == host && sshOrganizerCanEnable && !sshOrganizerHide_enableHost",
+          "group": "3b_tools@4"
+        },
+        {
+          "command": "sshOrganizer.native.disableGroupHosts",
+          "when": "webviewId == sshOrganizer && webviewSection == sshOrganizerRow && sshOrganizerKind == group && sshOrganizerCanDisable && !sshOrganizerHide_disableHost",
+          "group": "3b_tools@3"
+        },
+        {
+          "command": "sshOrganizer.native.enableGroupHosts",
+          "when": "webviewId == sshOrganizer && webviewSection == sshOrganizerRow && sshOrganizerKind == group && sshOrganizerCanEnable && !sshOrganizerHide_enableHost",
+          "group": "3b_tools@4"
         },
         {
           "command": "sshOrganizer.native.forgetHost",
@@ -858,6 +1063,122 @@
         {
           "command": "sshOrganizer.native.warning.danger",
           "when": "false"
+        },
+        {
+          "command": "sshOrganizer.native.testConnection",
+          "when": "false"
+        },
+        {
+          "command": "sshOrganizer.native.setUpKey",
+          "when": "false"
+        },
+        {
+          "command": "sshOrganizer.native.disableHost",
+          "when": "false"
+        },
+        {
+          "command": "sshOrganizer.native.enableHost",
+          "when": "false"
+        },
+        {
+          "command": "sshOrganizer.native.disableGroupHosts",
+          "when": "false"
+        },
+        {
+          "command": "sshOrganizer.native.enableGroupHosts",
+          "when": "false"
+        },
+        {
+          "command": "sshOrganizer.native.icon.auto",
+          "when": "false"
+        },
+        {
+          "command": "sshOrganizer.native.icon.server",
+          "when": "false"
+        },
+        {
+          "command": "sshOrganizer.native.icon.monitor",
+          "when": "false"
+        },
+        {
+          "command": "sshOrganizer.native.icon.globe",
+          "when": "false"
+        },
+        {
+          "command": "sshOrganizer.native.icon.database",
+          "when": "false"
+        },
+        {
+          "command": "sshOrganizer.native.icon.shield",
+          "when": "false"
+        },
+        {
+          "command": "sshOrganizer.native.icon.cloud",
+          "when": "false"
+        },
+        {
+          "command": "sshOrganizer.native.icon.container",
+          "when": "false"
+        },
+        {
+          "command": "sshOrganizer.native.icon.storage",
+          "when": "false"
+        },
+        {
+          "command": "sshOrganizer.native.icon.mail",
+          "when": "false"
+        },
+        {
+          "command": "sshOrganizer.native.icon.network",
+          "when": "false"
+        },
+        {
+          "command": "sshOrganizer.native.icon.chart",
+          "when": "false"
+        },
+        {
+          "command": "sshOrganizer.native.icon.tools",
+          "when": "false"
+        },
+        {
+          "command": "sshOrganizer.native.icon.git",
+          "when": "false"
+        },
+        {
+          "command": "sshOrganizer.native.icon.chip",
+          "when": "false"
+        },
+        {
+          "command": "sshOrganizer.native.icon.home",
+          "when": "false"
+        },
+        {
+          "command": "sshOrganizer.native.icon.flask",
+          "when": "false"
+        },
+        {
+          "command": "sshOrganizer.native.icon.terminal",
+          "when": "false"
+        },
+        {
+          "command": "sshOrganizer.runCommandOnHosts",
+          "when": "false"
+        },
+        {
+          "command": "sshOrganizer.listShortcut",
+          "when": "false"
+        },
+        {
+          "command": "sshOrganizer.openKeybindings",
+          "when": "false"
+        },
+        {
+          "command": "sshOrganizer.disableHost",
+          "when": "false"
+        },
+        {
+          "command": "sshOrganizer.enableHost",
+          "when": "false"
         }
       ],
       "sshOrganizer.native.copy": [
@@ -944,6 +1265,80 @@
           "when": "!sshOrganizerHide_favorite",
           "group": "1_items@2"
         }
+      ],
+      "sshOrganizer.native.icons": [
+        {
+          "command": "sshOrganizer.native.icon.auto",
+          "group": "1_default@1"
+        },
+        {
+          "command": "sshOrganizer.native.icon.server",
+          "group": "2_icons@1"
+        },
+        {
+          "command": "sshOrganizer.native.icon.monitor",
+          "group": "2_icons@2"
+        },
+        {
+          "command": "sshOrganizer.native.icon.globe",
+          "group": "2_icons@3"
+        },
+        {
+          "command": "sshOrganizer.native.icon.database",
+          "group": "2_icons@4"
+        },
+        {
+          "command": "sshOrganizer.native.icon.shield",
+          "group": "2_icons@5"
+        },
+        {
+          "command": "sshOrganizer.native.icon.cloud",
+          "group": "2_icons@6"
+        },
+        {
+          "command": "sshOrganizer.native.icon.container",
+          "group": "2_icons@7"
+        },
+        {
+          "command": "sshOrganizer.native.icon.storage",
+          "group": "2_icons@8"
+        },
+        {
+          "command": "sshOrganizer.native.icon.mail",
+          "group": "2_icons@9"
+        },
+        {
+          "command": "sshOrganizer.native.icon.network",
+          "group": "2_icons@10"
+        },
+        {
+          "command": "sshOrganizer.native.icon.chart",
+          "group": "2_icons@11"
+        },
+        {
+          "command": "sshOrganizer.native.icon.tools",
+          "group": "2_icons@12"
+        },
+        {
+          "command": "sshOrganizer.native.icon.git",
+          "group": "2_icons@13"
+        },
+        {
+          "command": "sshOrganizer.native.icon.chip",
+          "group": "2_icons@14"
+        },
+        {
+          "command": "sshOrganizer.native.icon.home",
+          "group": "2_icons@15"
+        },
+        {
+          "command": "sshOrganizer.native.icon.flask",
+          "group": "2_icons@16"
+        },
+        {
+          "command": "sshOrganizer.native.icon.terminal",
+          "group": "2_icons@17"
+        }
       ]
     },
     "keybindings": [
@@ -951,6 +1346,13 @@
         "command": "sshOrganizer.quickConnect",
         "key": "ctrl+alt+s",
         "mac": "ctrl+cmd+s"
+      },
+      {
+        "command": "sshOrganizer.listShortcut",
+        "args": "duplicateHost",
+        "key": "ctrl+shift+d",
+        "mac": "cmd+shift+d",
+        "when": "focusedView == 'sshOrganizer'"
       }
     ],
     "walkthroughs": [

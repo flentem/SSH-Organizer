@@ -2,10 +2,12 @@
 // Commands behind VS Code's native context menu on sidebar rows (`webview/context` in
 // package.json). VS Code passes the row's data-vscode-context; the sidebar resolves it.
 const { registerCommand } = require('./command-helpers');
+const { HOST_ICONS } = require('../organization/host-icons');
 
 const NATIVE_ACTIONS = [
     'openCurrent', 'open', 'openTerminal', 'copyHostname', 'copyAlias', 'copySshCommand', 'copyAsSshConfig', 'copyPath', 'openLink', 'notes', 'runCommand', 'commands', 'startForward', 'forwards', 'tags', 'addFolder', 'addGroup', 'move', 'favorite', 'rename',
     'forgetHost', 'editHost', 'duplicateHost', 'deleteHost', 'removeFolder', 'deleteGroup', 'clearRecent',
+    'testConnection', 'setUpKey', 'disableHost', 'enableHost',
 ];
 
 /** Color submenu entries; null resets the color, 'custom' opens the HEX form. */
@@ -39,6 +41,13 @@ function registerNativeMenuCommands(vscode, context, sidebar) {
     // "Rename…" for groups (hosts have "Display Name…" in their Edit submenu).
     registerCommand(vscode, context, 'native.copyHostSshConfig', (rowContext) => sidebar.runNativeMenuAction('copyAsSshConfig', rowContext));
     registerCommand(vscode, context, 'native.renameGroup', (rowContext) => sidebar.runNativeMenuAction('rename', rowContext));
+    registerCommand(vscode, context, 'native.disableGroupHosts', (rowContext) => sidebar.runNativeMenuAction('disableHost', rowContext));
+    registerCommand(vscode, context, 'native.enableGroupHosts', (rowContext) => sidebar.runNativeMenuAction('enableHost', rowContext));
+    // "Automatic / Default" removes the own icon: hosts get one from their name, groups the folder.
+    registerCommand(vscode, context, 'native.icon.auto', (rowContext) => sidebar.runNativeMenuAction('icon', rowContext, null));
+    for (const name of HOST_ICONS) {
+        registerCommand(vscode, context, 'native.icon.' + name, (rowContext) => sidebar.runNativeMenuAction('icon', rowContext, name));
+    }
     for (const [name, level] of Object.entries(NATIVE_WARNINGS)) {
         registerCommand(vscode, context, 'native.warning.' + name, (rowContext) => sidebar.runNativeMenuAction('warning', rowContext, level));
     }

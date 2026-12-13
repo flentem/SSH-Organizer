@@ -1,0 +1,87 @@
+/* Base styles of the full-size pages (Home, Test connection, What's new).
+ * Colors come from VS Code theme variables, so the pages follow every theme. */
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    padding: 0;
+    color: var(--vscode-foreground);
+    background: var(--vscode-editor-background);
+    font: 13px/1.5 var(--vscode-font-family);
+}
+
+svg {
+    width: 16px;
+    height: 16px;
+    flex: none;
+    vertical-align: middle;
+}
+
+button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    color: var(--vscode-button-secondaryForeground, var(--vscode-foreground));
+    background: var(--vscode-button-secondaryBackground, #3a3d41);
+    border: 1px solid transparent;
+    border-radius: 3px;
+    font: inherit;
+    cursor: pointer;
+}
+
+button:hover {
+    background: var(--vscode-button-secondaryHoverBackground, #45494e);
+}
+
+button.primary {
+    color: var(--vscode-button-foreground);
+    background: var(--vscode-button-background);
+}
+
+button.primary:hover {
+    background: var(--vscode-button-hoverBackground);
+}
+
+button:focus-visible,
+a:focus-visible {
+    outline: 1px solid var(--vscode-focusBorder);
+    outline-offset: 2px;
+}
+
+button:disabled {
+    opacity: .6;
+    cursor: default;
+}
+
+.muted {
+    color: var(--vscode-descriptionForeground);
+}
+
+.page {
+    max-width: 980px;
+    margin: 0 auto;
+    padding: 28px 32px 48px;
+}
+
+h1 {
+    margin: 0 0 4px;
+    font-size: 22px;
+    font-weight: 600;
+}
+
+h2 {
+    margin: 28px 0 10px;
+    font-size: 15px;
+    font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    * {
+        animation: none !important;
+        transition: none !important;
+    }
+}

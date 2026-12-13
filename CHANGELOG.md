@@ -4,6 +4,24 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-13
+
+### Added
+- **Home page:** every host one click away, favorites and recent hosts first, then each group as cards with address, provider, tags and status. Search as you type, `Enter` connects to the first result, arrow keys move between cards. It opens by itself in a window with no folder, file or connection open; a checkbox on the page (or **Settings › General**) turns that off. Also **SSH Organizer: Home** and the house button in the sidebar.
+- **Host icons:** hosts get an icon from their name (database, web server, bastion, containers, storage, mail, router, monitoring, CI, Git, Raspberry Pi, home, staging, ...), each with its own color. Choose one yourself with **Icon** in the menu of a host or group (also for several selected hosts). Turn the automatic icons off in **Settings › Appearance**.
+- **Server status on every icon:** with the status check on, hosts show a green, red or grey (not checked) dot, groups a yellow dot when some of their hosts are down, and their number of hosts with "· 1 down". The hover card says how long the answer took and when it was checked. The dot of a host with an open window moved to the top and is now blue.
+- **Address and provider after the name:** `user@address · provider` and the host's tags (in their colors) follow each host's name; turn this off in **Settings › Appearance**. Providers (AWS, Hetzner, DigitalOcean, OVH, Google Cloud, Azure, Linode, Vultr, Contabo, Scaleway, Oracle Cloud, Tailscale, LAN) are recognized from the address without any lookup. Search finds users and providers too.
+- **Filter chips:** the filter button (which replaces the tag filter) opens chips for tags, providers and top-level groups with their number of hosts. Chips in one row mean any of them, rows together all of them.
+- **Set up SSH key…:** generate an ed25519 key (optionally with a passphrase) or pick one, add it to the host as `IdentityFile`, and copy the public key to the server in a terminal. Hosts whose key file is not on this computer get a warning sign.
+- **Test connection…:** a checklist of the steps `ssh` takes, with fix buttons (make the key private, set up a key, add the key to the agent, use only this host's key, forget a changed host key, edit the host) and **Copy Report**.
+- **Disable / Enable:** hide a host, or every host of a group, from `ssh` and Remote - SSH without deleting it. Its lines are commented out with a marker and restored exactly when enabled. Disabled hosts stay in the list, greyed out; connecting to one offers to enable it.
+- **Saved commands:** `{{name}}` and `{{name:default}}` ask for a value when the command runs (the last answers are offered again; names like `password` or `token` are typed hidden and never remembered), **Run as root** runs it through sudo, and **Show the result, then close** ends the session afterwards. With several hosts selected, **Run a saved command on each…** runs one command on all of them.
+- **Keyboard shortcuts in the list:** `F2`, `Ctrl+D`, `Ctrl+Shift+D`, `Delete`, `Ctrl+Enter`, `Alt+Enter`, `Shift+Enter`, `Ctrl+C` and `Ctrl+F`, shown in the menus and on the new **Settings › Shortcuts** page.
+- **What's New:** after an update with new features, a page lists them once, each with a button to try it. Also **SSH Organizer: What's New** and **Settings › About**.
+
+### Changed
+- **Synced hosts work right away:** connecting to a host that came from sync, opening a terminal to it, or running its saved commands or port forwards no longer fails with "Import Missing SSH Hosts first". SSH Organizer asks once to add the host to this computer's SSH configuration, then continues. Saving the **Edit** form of such a host adds it with the values you entered, instead of refusing with "Import the host locally before editing".
+
 ## [0.2.0] - 2026-12-05
 
 ### Added
@@ -91,7 +109,8 @@ Afterwards, enter your storage credentials and master key again, then uninstall 
 - Export overwrites an existing file only after confirmation, and creates it with private permissions.
 - Commands that need a row in the sidebar are no longer offered in the Command Palette.
 
-[Unreleased]: https://github.com/flentem/SSH-Organizer/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/flentem/SSH-Organizer/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/flentem/SSH-Organizer/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/flentem/SSH-Organizer/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/flentem/SSH-Organizer/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/flentem/SSH-Organizer/releases/tag/v0.1.0

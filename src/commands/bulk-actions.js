@@ -7,6 +7,7 @@ const { requireColorOrNull } = require('../organization/user-input');
 const { executeCommand, confirmModal } = require('./command-helpers');
 const { formatAsSshConfig } = require('./copy-commands');
 const { toggleTag } = require('../organization/tags');
+const { requireIcon } = require('./organization-commands');
 
 /** Opening more windows or terminals than this at once asks first. */
 const OPEN_WITHOUT_ASKING = 5;
@@ -61,6 +62,19 @@ function createBulkActionHandler(vscode, app, hosts) {
                 for (const node of nodes) grouping.setNodeColor(organizer, node, color);
             });
         },
+
+        async icon(nodes, value) {
+            await app.updateOrganizer((organizer) => {
+                for (const node of nodes) grouping.setNodeIcon(organizer, node, requireIcon(node, value));
+            });
+        },
+
+        disableHost: (nodes) => hosts.setHostsDisabled(hostAliases(nodes), true),
+
+        enableHost: (nodes) => hosts.setHostsDisabled(hostAliases(nodes), false),
+
+        /** Choose one saved command of the selected hosts and run it on each host that has it. */
+        runCommand: (nodes) => executeCommand(vscode, 'runCommandOnHosts', hostAliases(nodes)),
 
         async forgetHost(nodes) {
             const aliases = hostAliases(nodes);

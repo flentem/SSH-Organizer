@@ -66,11 +66,12 @@ test('the walkthrough links to real commands and packaged media', () => {
 });
 
 // VS Code's menu: which row action each native command or submenu stands for.
-const NATIVE_ALIASES = { renameGroup: 'rename', copyHostSshConfig: 'copyAsSshConfig' };
+const NATIVE_ALIASES = { renameGroup: 'rename', copyHostSshConfig: 'copyAsSshConfig', disableGroupHosts: 'disableHost', enableGroupHosts: 'enableHost' };
 function nativeAction(command) {
     const name = command.replace('sshOrganizer.native.', '');
     if (name.startsWith('color.')) return 'color';
     if (name.startsWith('warning.')) return 'warning';
+    if (name.startsWith('icon.')) return 'icon';
     return NATIVE_ALIASES[name] || name;
 }
 /** Actions reachable from a webview/context entry (a command, or every item of a submenu). */

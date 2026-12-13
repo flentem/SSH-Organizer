@@ -7,7 +7,7 @@ const { renderWebviewHtml, webviewOptions } = require('../shared/webview-html');
 
 const PANEL_TYPE = 'sshOrganizerSettings';
 const PANEL_TITLE = 'SSH Organizer — Settings';
-const PAGES = ['general', 'appearance', 'menu', 'tags', 'sync', 'backups', 'drag', 'transfer', 'security', 'about'];
+const PAGES = ['general', 'appearance', 'menu', 'shortcuts', 'tags', 'sync', 'backups', 'drag', 'transfer', 'security', 'about'];
 
 /** Commands the settings page may run; anything else is ignored. */
 const ALLOWED_ACTIONS = new Set([
@@ -24,6 +24,9 @@ const ALLOWED_ACTIONS = new Set([
     'exportConfig',
     'importConfig',
     'restoreLocalBackup',
+    'home',
+    'whatsNew',
+    'openKeybindings',
 ]);
 
 /**

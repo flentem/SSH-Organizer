@@ -13,6 +13,7 @@
 const crypto = require('crypto');
 const { isValidHostAlias, isValidHostname, normalizeConnectionTarget } = require('../ssh/hosts');
 const { isPlainObject, isSafeText, pickDefined } = require('../utils/validation');
+const { isValidHostIcon, isValidGroupIcon } = require('./host-icons');
 
 const LIMITS = Object.freeze({
     groups: 2000,
@@ -34,11 +35,11 @@ const LIMITS = Object.freeze({
     tagDefinitions: 100,
 });
 
-const GROUP_FIELDS = ['id', 'name', 'parent', 'color', 'automatic', 'warning'];
+const GROUP_FIELDS = ['id', 'name', 'parent', 'color', 'automatic', 'warning', 'icon'];
 
 /** Connection warning levels of a group, shown in windows connected to its hosts. */
 const WARNING_LEVELS = ['caution', 'danger'];
-const HOST_FIELDS = ['group', 'color', 'favorite', 'label', 'folders', 'folderColors', 'note', 'link', 'commands', 'forwards', 'tags', 'added', 'order'];
+const HOST_FIELDS = ['group', 'color', 'favorite', 'label', 'folders', 'folderColors', 'note', 'link', 'commands', 'forwards', 'tags', 'added', 'order', 'icon'];
 
 /** Hex colors, plus the theme color names written by early versions. */
 function isValidColor(color) {
@@ -68,13 +69,21 @@ function isValidLink(link) {
     }
 }
 
-/** Saved commands: `[{ name, command }]`, each a single line. */
+/** What happens after a saved command ran: stay in the remote shell, or show the result and end. */
+const COMMAND_ENDINGS = ['stay', 'close'];
+
+/**
+ * Saved commands: `[{ name, command, root?, after? }]`, each a single line. `root` runs the
+ * command through sudo; `after` is one of COMMAND_ENDINGS (stay when absent).
+ */
 function isValidCommandList(commands) {
     return Array.isArray(commands)
         && commands.length <= LIMITS.commands
         && commands.every((entry) => isPlainObject(entry)
             && isSafeText(entry.name, LIMITS.commandNameLength) && entry.name.trim() !== ''
-            && isSafeText(entry.command, LIMITS.commandLength) && entry.command.trim() !== '');
+            && isSafeText(entry.command, LIMITS.commandLength) && entry.command.trim() !== ''
+            && isOptional(entry.root, (value) => typeof value === 'boolean')
+            && isOptional(entry.after, (value) => COMMAND_ENDINGS.includes(value)));
 }
 
 /** A tag: lowercase letters, digits and `_ . : + -`, at most 40 characters, e.g. `client:acme`. */
@@ -118,6 +127,7 @@ function isValidGroup(group) {
         && isOptional(group.automatic, (value) => typeof value === 'boolean')
         && isValidColor(group.color)
         && isOptional(group.warning, (value) => WARNING_LEVELS.includes(value))
+        && isOptional(group.icon, isValidGroupIcon)
         && (group.parent === null || isOptional(group.parent, (value) => isSafeText(value, LIMITS.idLength)));
 }
 
@@ -145,7 +155,8 @@ function isValidHostMetadata(metadata, groupIds) {
         && isOptional(metadata.forwards, isValidForwardList)
         && isOptional(metadata.tags, isValidTagList)
         && isOptional(metadata.added, (value) => Number.isSafeInteger(value) && value > 0)
-        && isOptional(metadata.order, (value) => Number.isSafeInteger(value) && value >= 0);
+        && isOptional(metadata.order, (value) => Number.isSafeInteger(value) && value >= 0)
+        && isOptional(metadata.icon, isValidHostIcon);
 }
 
 function isValidSnapshotAlias(alias) {
@@ -194,7 +205,7 @@ function validateSnapshot(data) {
         }
         hosts[alias] = pickDefined(metadata, HOST_FIELDS);
         if (metadata.commands) {
-            hosts[alias].commands = metadata.commands.map((entry) => pickDefined(entry, ['name', 'command']));
+            hosts[alias].commands = metadata.commands.map((entry) => pickDefined(entry, ['name', 'command', 'root', 'after']));
         }
         if (metadata.forwards) {
             hosts[alias].forwards = metadata.forwards.map((entry) => pickDefined(entry, ['name', 'localPort', 'remoteHost', 'remotePort']));
@@ -232,4 +243,4 @@ function hashSnapshot(value) {
     return crypto.createHash('sha256').update(JSON.stringify(canonicalize(value))).digest('hex');
 }
 
-module.exports = { LIMITS, WARNING_LEVELS, validateSnapshot, hashSnapshot, isValidColor, isValidRemoteFolder, isValidNote, isValidLink, isValidCommandList, isValidForwardList, isValidTagList, isValidTagDefinitions, TAG_PATTERN };
+module.exports = { LIMITS, WARNING_LEVELS, COMMAND_ENDINGS, validateSnapshot, hashSnapshot, isValidColor, isValidRemoteFolder, isValidNote, isValidLink, isValidCommandList, isValidForwardList, isValidTagList, isValidTagDefinitions, TAG_PATTERN };

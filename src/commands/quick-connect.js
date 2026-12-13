@@ -1,6 +1,15 @@
 'use strict';
 // "Quick Connect": a searchable list of every host and saved folder, opened with a shortcut.
 const { findGroup, groupPath } = require('../organization/grouping');
+const { suggestHostIcon } = require('../organization/host-icons');
+const { detectProvider } = require('../organization/providers');
+
+/** VS Code's own icons for the host icons of the sidebar. */
+const CODICONS = {
+    server: 'server', monitor: 'device-desktop', globe: 'globe', database: 'database', shield: 'shield', cloud: 'cloud',
+    container: 'package', storage: 'archive', mail: 'mail', network: 'radio-tower', chart: 'graph', tools: 'tools',
+    git: 'git-branch', chip: 'circuit-board', home: 'home', flask: 'beaker', terminal: 'terminal',
+};
 const { registerCommand, executeCommand } = require('./command-helpers');
 
 const RECENT_SHOWN = 5;
@@ -21,12 +30,24 @@ function buildQuickConnectEntries(app) {
         return group ? groupPath(organizer, group) : '';
     };
 
+    const autoIcons = app.store.readPreferences().autoIcons !== false;
+    const statusOf = (alias) => app.reachability?.statusOf(alias);
+
     function hostEntry(alias) {
         const metadata = metadataOf(alias);
-        const target = catalog.localTargets[alias] || catalog.remoteTargets[alias] || {};
+        const target = catalog.localTargets[alias] || catalog.remoteTargets[alias] || catalog.disabledTargets?.[alias] || {};
+        const icon = metadata.icon || (autoIcons ? suggestHostIcon({ alias, label: metadata.label, hostname: target.hostname }) : undefined);
+        const status = statusOf(alias);
         return {
-            label: (metadata.favorite ? '$(star-full) ' : '$(vm) ') + displayName(alias),
-            description: [metadata.label ? alias : '', target.hostname, ...(metadata.tags || []).map((tag) => '#' + tag)].filter(Boolean).join(' · '),
+            label: (metadata.favorite ? '$(star-full) ' : '$(' + (CODICONS[icon] || 'vm') + ') ') + displayName(alias),
+            description: [
+                metadata.label ? alias : '',
+                target.hostname,
+                detectProvider(target.hostname),
+                status === 'down' ? '$(error) down' : '',
+                catalog.disabledAliases?.has(alias) ? 'disabled' : '',
+                ...(metadata.tags || []).map((tag) => '#' + tag),
+            ].filter(Boolean).join(' · '),
             detail: groupOf(alias) || undefined,
             node: { type: 'host', host: alias },
         };

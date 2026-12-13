@@ -7,7 +7,7 @@ const fs = require('fs');
 const grouping = require('../organization/grouping');
 const { validateSnapshot } = require('../organization/snapshot');
 const { isValidHostAlias, normalizeHostOptions } = require('../ssh/hosts');
-const { addHostBlocks, findStandaloneHostBlock, changeHostBlock } = require('../ssh/config-writer');
+const { addHostBlocks, findStandaloneHostBlock, changeHostBlock, disableHostBlock, enableHostBlock, removeDisabledHostBlock } = require('../ssh/config-writer');
 const { isPlainObject, trimmedString } = require('../utils/validation');
 const { registerCommand, executeCommand, confirmModal } = require('./command-helpers');
 
@@ -75,10 +75,26 @@ function createHostService(app) {
         app.sync.assertIdle(SYNC_RUNNING);
         const alias = node?.host;
         app.sshConfig.reload();
-        if (!alias || !app.sshConfig.hasAlias(alias)) throw new Error('Import the host locally before editing');
+        if (!alias || !app.hasHost(alias)) throw new Error('Host no longer exists');
+        if (app.sshConfig.isDisabled(alias)) throw new Error('This host is disabled. Enable it before editing it.');
         const user = trimmedString(value?.user);
         const target = { hostname: trimmedString(value?.hostname), ...(user ? { user } : {}), port: value?.port };
         const requested = normalizeHostOptions(value);
+        if (!app.sshConfig.hasAlias(alias)) {
+            // A host that only arrived through sync: saving the form adds it to this computer's
+            // SSH configuration with the entered values.
+            const hostname = target.hostname;
+            if (!hostname || hostname.includes('%')) throw new Error('Enter a literal hostname or IP address');
+            const validated = validateSnapshot({ groups: [], hosts: {}, targets: { [alias]: target } }).targets;
+            const configFile = app.sshConfig.configFile();
+            if (fs.existsSync(configFile) && app.sshConfig.warnings.length) {
+                throw new Error('Resolve SSH configuration read warnings before adding a host: ' + app.sshConfig.warnings.join('; '));
+            }
+            addHostBlocks(configFile, validated, app.sshConfig.aliases, { [alias]: requested });
+            await app.store.forgetRemoteTarget(alias);
+            afterSshConfigChange();
+            return;
+        }
         const current = app.sshConfig.options[alias] || {};
         const changes = {};
         for (const key of ['identityFile', 'proxyJump']) {
@@ -123,6 +139,7 @@ function createHostService(app) {
         app.sshConfig.reload();
         const configFile = app.sshConfig.configFile();
         const definedLocally = new Map(aliases.map((alias) => [alias, app.sshConfig.hasAlias(alias)]));
+        const disabledLocally = aliases.filter((alias) => app.sshConfig.isDisabled(alias));
         // Refuse ambiguous configurations before asking the user anything.
         for (const [alias, local] of definedLocally) {
             if (local) findStandaloneHostBlock(configFile, alias);
@@ -147,6 +164,9 @@ function createHostService(app) {
         for (const [alias, local] of definedLocally) {
             if (local) changeHostBlock(configFile, alias, null);
         }
+        for (const alias of disabledLocally) {
+            if (app.sshConfig.isDisabled(alias)) removeDisabledHostBlock(configFile, alias);
+        }
 
         const { dissolve } = app.store.readDragSettings();
         await app.store.updateOrganizer((organizer) => {
@@ -162,7 +182,51 @@ function createHostService(app) {
         if (node?.host) await deleteHosts([node.host]);
     }
 
-    return { createHost, editHost, duplicateHost, deleteHost, deleteHosts };
+    /**
+     * Disable hosts (comment out their Host blocks, so ssh and Remote - SSH no longer see
+     * them) or enable them again. Hosts already in the requested state are skipped.
+     * @returns {Promise<number>} the number of hosts changed
+     */
+    async function setHostsDisabled(aliases, disable) {
+        app.sync.assertIdle(SYNC_RUNNING);
+        app.sshConfig.reload();
+        const configFile = app.sshConfig.configFile();
+        const pending = [...new Set(aliases)].filter((alias) => (disable ? app.sshConfig.hasAlias(alias) : app.sshConfig.isDisabled(alias)));
+        if (!pending.length) {
+            if (disable && aliases.some((alias) => !app.sshConfig.hasAlias(alias) && !app.sshConfig.isDisabled(alias))) {
+                throw new Error('Only hosts in this computer\'s SSH configuration can be disabled');
+            }
+            return 0;
+        }
+        if (disable && pending.length > 1 && !await confirmModal(app.vscode,
+            'Disable ' + pending.length + ' hosts? Their Host blocks are commented out, so ssh and Remote - SSH no longer see them. '
+            + 'Enable them again at any time; the file is backed up first.', 'Disable hosts')) return 0;
+        // Check every block before changing the first one.
+        for (const alias of pending) {
+            if (disable) findStandaloneHostBlock(configFile, alias);
+        }
+        const failures = [];
+        for (const alias of pending) {
+            try {
+                if (disable) disableHostBlock(configFile, alias);
+                else enableHostBlock(configFile, alias);
+            } catch (error) {
+                failures.push(alias + ': ' + error.message);
+            }
+        }
+        afterSshConfigChange();
+        if (failures.length) throw new Error(failures.join('; '));
+        return pending.length;
+    }
+
+    /** The hosts a row stands for: the host itself, or every host in a group. */
+    function hostsOfNode(node) {
+        if (node?.type === 'host') return [node.host];
+        if (node?.type === 'group') return grouping.hostsInGroup(app.store.readOrganizer(), node.id, app.allHosts());
+        return [];
+    }
+
+    return { createHost, editHost, duplicateHost, deleteHost, deleteHosts, setHostsDisabled, hostsOfNode };
 }
 
 /**
@@ -173,6 +237,14 @@ function createHostService(app) {
  */
 function registerHostCommands(vscode, context, hosts, sidebar) {
     registerCommand(vscode, context, 'deleteHost', (node) => hosts.deleteHost(node));
+    registerCommand(vscode, context, 'disableHost', async (node) => {
+        const changed = await hosts.setHostsDisabled(hosts.hostsOfNode(node), true);
+        if (changed) vscode.window.setStatusBarMessage('$(circle-slash) Disabled ' + (changed === 1 ? 'the host' : changed + ' hosts'), 3000);
+    });
+    registerCommand(vscode, context, 'enableHost', async (node) => {
+        const changed = await hosts.setHostsDisabled(hosts.hostsOfNode(node), false);
+        if (changed) vscode.window.setStatusBarMessage('$(check) Enabled ' + (changed === 1 ? 'the host' : changed + ' hosts'), 3000);
+    });
     registerCommand(vscode, context, 'newHost', async () => {
         await executeCommand(vscode, 'focus');
         sidebar.showNewHostForm();

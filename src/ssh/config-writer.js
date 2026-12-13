@@ -11,6 +11,7 @@ const fs = require('fs');
 const path = require('path');
 const { isValidHostAlias, normalizeConnectionTarget, isValidIdentityFile, isValidProxyJump } = require('./hosts');
 const { MAX_TEXT_FILE_BYTES, writeBackup, replaceFileAtomically } = require('../utils/files');
+const { DISABLED_MARKER } = require('./config-reader');
 
 const DEFAULT_FILE_MODE = 0o600;
 
@@ -30,6 +31,7 @@ function formatOptionDirectives(options, newline) {
         if (!isValidProxyJump(options.proxyJump)) throw new Error('Invalid jump host');
         lines.push(`    ProxyJump ${options.proxyJump}`);
     }
+    if (options.identitiesOnly) lines.push('    IdentitiesOnly yes');
     return lines.map((line) => line + newline);
 }
 
@@ -161,12 +163,13 @@ function findStandaloneHostBlock(configFile, alias) {
 /**
  * Replace the HostName, User and Port of a standalone Host block, or remove the block.
  * IdentityFile and ProxyJump are replaced only when `options` contains them (a string sets
- * the value, null removes it). All other directives and comments in the block are kept.
+ * the value, null removes it); so is IdentitiesOnly (true writes `IdentitiesOnly yes`).
+ * All other directives and comments in the block are kept.
  *
  * @param {string} configFile
  * @param {string} alias
  * @param {{ hostname: string, user?: string, port?: number } | null} target null removes the block
- * @param {{ identityFile?: string | null, proxyJump?: string | null }} [options]
+ * @param {{ identityFile?: string | null, proxyJump?: string | null, identitiesOnly?: boolean | null }} [options]
  * @returns {string} path of the backup of the previous file
  */
 function changeHostBlock(configFile, alias, target, options = {}) {
@@ -180,9 +183,14 @@ function changeHostBlock(configFile, alias, target, options = {}) {
         const managed = ['HostName', 'User', 'Port'];
         if (options.identityFile !== undefined) managed.push('IdentityFile');
         if (options.proxyJump !== undefined) managed.push('ProxyJump');
+        if (options.identitiesOnly !== undefined) managed.push('IdentitiesOnly');
         const managedLine = new RegExp('^\\s*(' + managed.join('|') + ')(?:\\s*=\\s*|\\s+)', 'i');
         const otherDirectives = block.lines.slice(block.start + 1, block.end).filter((line) => !managedLine.test(line));
-        const optionLines = formatOptionDirectives({ identityFile: options.identityFile || undefined, proxyJump: options.proxyJump || undefined }, newline);
+        const optionLines = formatOptionDirectives({
+            identityFile: options.identityFile || undefined,
+            proxyJump: options.proxyJump || undefined,
+            identitiesOnly: options.identitiesOnly === true,
+        }, newline);
         replacement = [header, ...formatManagedDirectives(normalized, newline), ...optionLines, ...otherDirectives];
     }
 
@@ -198,4 +206,57 @@ function changeHostBlock(configFile, alias, target, options = {}) {
     return backup;
 }
 
-module.exports = { addHostBlocks, findStandaloneHostBlock, changeHostBlock, formatHostBlock };
+/** Write `updated` in place of `original` (which must still be on disk), after a backup. */
+function replaceConfig(configFile, original, updated, mode) {
+    if (fs.readFileSync(configFile, 'utf8') !== original) throw new Error('SSH configuration changed; retry');
+    const backup = writeBackup(configFile, original);
+    replaceFileAtomically(configFile, updated, { mode, expectedContents: original });
+    return backup;
+}
+
+/**
+ * Disable a host: every line of its standalone Host block gets the disabled marker, so
+ * OpenSSH, Remote - SSH and other tools no longer see it. Nothing else changes.
+ * @returns {string} path of the backup of the previous file
+ */
+function disableHostBlock(configFile, alias) {
+    const block = findStandaloneHostBlock(configFile, alias);
+    const updated = block.lines.map((line, index) => (index >= block.start && index < block.end ? DISABLED_MARKER + line : line)).join('');
+    return replaceConfig(configFile, block.contents, updated, block.mode);
+}
+
+/**
+ * The lines of a disabled host's block: from its marked Host line up to the first line
+ * without the marker. Exactly one such block must exist.
+ */
+function findDisabledHostBlock(configFile, alias) {
+    if (!isValidHostAlias(alias)) throw new Error('Invalid SSH alias');
+    const existing = readEditableConfig(configFile);
+    if (!existing) throw new Error('SSH configuration file not found');
+    const lines = existing.contents.match(/[^\n]*\n|[^\n]+$/g) || [];
+    const header = new RegExp('^' + DISABLED_MARKER + '\\s*[Hh][Oo][Ss][Tt](?:\\s*=\\s*|\\s+)' + alias.replace(/[.]/g, '\\.') + '\\s*\\r?\\n?$');
+    const starts = lines.map((line, index) => (header.test(line) ? index : -1)).filter((index) => index >= 0);
+    if (starts.length !== 1) throw new Error('Expected exactly one disabled Host block for ' + alias + '; edit the SSH configuration manually');
+    // The block ends at the first line without the marker, or at the next disabled
+    // Host or Match line (two neighboring disabled hosts are two blocks).
+    const nextBlock = new RegExp('^' + DISABLED_MARKER + '\\s*(Host|Match)(\\s*=\\s*|\\s+)', 'i');
+    let end = starts[0] + 1;
+    while (end < lines.length && lines[end].startsWith(DISABLED_MARKER) && !nextBlock.test(lines[end])) end++;
+    return { contents: existing.contents, lines, start: starts[0], end, mode: existing.mode };
+}
+
+/** Enable a disabled host: remove the marker from its lines, restoring the block exactly. */
+function enableHostBlock(configFile, alias) {
+    const block = findDisabledHostBlock(configFile, alias);
+    const updated = block.lines.map((line, index) => (index >= block.start && index < block.end ? line.slice(DISABLED_MARKER.length) : line)).join('');
+    return replaceConfig(configFile, block.contents, updated, block.mode);
+}
+
+/** Delete a disabled host's block. */
+function removeDisabledHostBlock(configFile, alias) {
+    const block = findDisabledHostBlock(configFile, alias);
+    const updated = [...block.lines.slice(0, block.start), ...block.lines.slice(block.end)].join('');
+    return replaceConfig(configFile, block.contents, updated, block.mode);
+}
+
+module.exports = { addHostBlocks, findStandaloneHostBlock, changeHostBlock, formatHostBlock, disableHostBlock, enableHostBlock, removeDisabledHostBlock };

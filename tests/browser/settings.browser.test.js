@@ -126,10 +126,12 @@ test('settings sections save, clear secrets and report progress', { skip: skipRe
         await emit(page, { type: 'result', ok: true, message: 'Saved' });
 
         await page.getByRole('button', { name: 'Appearance', exact: true }).click();
-        await page.getByLabel('Connection icon').selectOption('server');
+        await page.getByLabel('Default host icon').selectOption('server');
         await page.getByLabel('List density').selectOption('comfortable');
+        await page.getByLabel('Choose host icons from their names').uncheck();
         await page.getByRole('button', { name: 'Save changes' }).click();
-        assert.ok((await messages(page)).some((m) => m.type === 'savePreferences' && m.value.icon === 'server' && m.value.density === 'comfortable'));
+        assert.ok((await messages(page)).some((m) => m.type === 'savePreferences' && m.value.icon === 'server' && m.value.density === 'comfortable'
+            && m.value.autoIcons === false && m.value.showDetails === true));
         await emit(page, { type: 'result', ok: true, message: 'Saved' });
 
         // Busy state disables buttons and feedback appears below them.

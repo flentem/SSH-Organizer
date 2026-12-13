@@ -188,4 +188,50 @@ function readHostOptions(configFile) {
     return options;
 }
 
-module.exports = { readHostAliases, readConnectionTargets, readHostOptions, expandHome };
+/**
+ * Every line of a disabled Host block starts with this marker, so OpenSSH and Remote - SSH
+ * read the block as a comment. Enabling the host removes the marker again, which restores
+ * the block exactly as it was.
+ */
+const DISABLED_MARKER = '#ssh-organizer-disabled ';
+
+/**
+ * Hosts disabled with SSH Organizer in the main configuration file, with their HostName,
+ * User and Port when the block has them.
+ * @param {string} configFile
+ * @returns {Record<string, { hostname?: string, user?: string, port?: number }>}
+ */
+function readDisabledHosts(configFile) {
+    const disabled = Object.create(null);
+    let contents;
+    try {
+        contents = readSmallTextFile(configFile);
+    } catch (error) {
+        if (error.code === 'ENOENT') return disabled;
+        throw error;
+    }
+    let current = null;
+    for (const line of contents.split(/\r?\n/)) {
+        if (!line.startsWith(DISABLED_MARKER)) {
+            current = null;
+            continue;
+        }
+        const match = line.slice(DISABLED_MARKER.length).match(/^\s*(Host|Match|HostName|User|Port)\s*(?:=\s*|\s+)([^#]+?)\s*$/i);
+        if (!match) continue;
+        const keyword = match[1].toLowerCase();
+        const value = match[2].trim();
+        if (keyword === 'host' || keyword === 'match') {
+            current = keyword === 'host' && isValidHostAlias(value) && !disabled[value] ? value : null;
+            if (current) disabled[current] = {};
+        } else if (current && keyword === 'hostname' && isValidHostname(value)) {
+            disabled[current].hostname = value;
+        } else if (current && keyword === 'user' && isValidUser(value)) {
+            disabled[current].user = value;
+        } else if (current && keyword === 'port' && /^\d+$/.test(value) && Number(value) > 0 && Number(value) < 65536) {
+            disabled[current].port = Number(value);
+        }
+    }
+    return disabled;
+}
+
+module.exports = { readHostAliases, readConnectionTargets, readHostOptions, readDisabledHosts, expandHome, DISABLED_MARKER };
