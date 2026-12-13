@@ -1,15 +1,27 @@
 'use strict';
 // Central services shared by commands and Webviews.
+const fs = require('fs');
 const { OrganizerStore } = require('./organization/store');
+const { expandHome } = require('./ssh/config-reader');
 const { buildHostCatalog } = require('./organization/catalog');
 const { groupPath } = require('./organization/grouping');
 const { tagUsage } = require('./organization/tags');
-const { MENU_LAYOUT } = require('./webviews/sidebar/row-actions');
+const { MENU_LAYOUT, SHORTCUTS } = require('./webviews/sidebar/row-actions');
+const { HOST_ICON_CHOICES } = require('./organization/host-icons');
 const { validateSnapshot, hashSnapshot } = require('./organization/snapshot');
 const { SshConfigService } = require('./ssh/ssh-config-service');
 const { computeSyncIndicator } = require('./sync/status');
 
 const SYNC_SETTINGS_SECTION = 'sshOrganizer.sync';
+
+/** Whether a key file from the SSH configuration exists on this computer. */
+function keyFileExists(file) {
+    try {
+        return fs.existsSync(expandHome(file));
+    } catch {
+        return true;
+    }
+}
 const DEFAULT_SYNC_INTERVAL_SECONDS = 300;
 
 class OrganizerApp {
@@ -60,6 +72,8 @@ class OrganizerApp {
             remoteTargets: this.store.readRemoteTargets(),
             localTargets: this.sshConfig.targets,
             localOptions: this.sshConfig.options,
+            disabledHosts: this.sshConfig.disabled,
+            keyFileExists,
         });
     }
 
@@ -97,7 +111,8 @@ class OrganizerApp {
         return validateSnapshot({
             groups: organizer.groups,
             hosts: organizer.hosts,
-            targets: { ...this.store.readRemoteTargets(), ...this.sshConfig.readTargets() },
+            // A disabled host keeps its connection details on the other computers.
+            targets: { ...this.store.readRemoteTargets(), ...this.sshConfig.disabledTargets(), ...this.sshConfig.readTargets() },
             ...(organizer.tags.length ? { tags: organizer.tags } : {}),
         });
     }
@@ -109,7 +124,7 @@ class OrganizerApp {
             const snapshot = validateSnapshot({
                 groups: organizer.groups,
                 hosts: organizer.hosts,
-                targets: { ...this.store.readRemoteTargets(), ...this.sshConfig.targets },
+                targets: { ...this.store.readRemoteTargets(), ...this.sshConfig.disabledTargets(), ...this.sshConfig.targets },
                 ...(organizer.tags.length ? { tags: organizer.tags } : {}),
             });
             return hashSnapshot(snapshot) !== this.syncEngine.baselineHash();
@@ -172,6 +187,10 @@ class OrganizerApp {
             tagUsage: tagUsage(organizer),
             /** The context menus, for the SSH Organizer menu and the menu customizer. */
             menuLayout: MENU_LAYOUT,
+            /** Icons a host or group can have: [name, label, default color]. */
+            iconChoices: HOST_ICON_CHOICES,
+            /** Keyboard shortcuts of the list, for the menus and the settings page. */
+            shortcuts: SHORTCUTS,
         };
     }
 

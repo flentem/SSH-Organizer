@@ -470,3 +470,23 @@ a.link:focus-visible {
     color: var(--vscode-textLink-activeForeground, #4daafc);
     text-decoration: underline;
 }
+
+/* Shortcuts page */
+.shortcut-table {
+    border-collapse: collapse;
+    margin-bottom: 12px;
+}
+
+.shortcut-table td {
+    padding: 5px 18px 5px 0;
+    border-bottom: 1px solid var(--vscode-panel-border, #8883);
+}
+
+.shortcut-table kbd {
+    padding: 1px 6px;
+    border: 1px solid var(--vscode-panel-border, #8886);
+    border-radius: 3px;
+    font: inherit;
+    font-size: 12px;
+    white-space: nowrap;
+}

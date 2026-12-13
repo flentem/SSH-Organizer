@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src {{cspSource}}; script-src 'nonce-{{nonce}}';">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="{{asset:shared/page.css}}">
+    <link rel="stylesheet" href="{{asset:whats-new/whats-new.css}}">
+</head>
+<body>
+    <main class="page">
+        <h1>What's new in SSH Organizer</h1>
+        <p class="muted">Each feature has a button to try it right away.</p>
+        <div id="releases"></div>
+    </main>
+    <script nonce="{{nonce}}" src="{{asset:shared/dom.js}}"></script>
+    <script nonce="{{nonce}}" src="{{asset:whats-new/whats-new.js}}"></script>
+</body>
+</html>

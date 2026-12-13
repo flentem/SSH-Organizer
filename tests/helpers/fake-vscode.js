@@ -59,8 +59,9 @@ function createWebview() {
  * @param {Record<string, object>} [options.workspaceSettings] `section.key` -> value (workspace level)
  * @param {object[]} [options.workspaceFolders]
  * @param {string[]} [options.installedExtensions] ids listed in `vscode.extensions.all`
+ * @param {{ all: { tabs: object[] }[] }} [options.tabGroups] the open editor tabs
  */
-function createFakeVscode({ userSettings = {}, workspaceSettings = {}, workspaceFolders, installedExtensions = [], remoteName } = {}) {
+function createFakeVscode({ userSettings = {}, workspaceSettings = {}, workspaceFolders, installedExtensions = [], remoteName, tabGroups } = {}) {
     const commands = new Map();
     const dialogs = { warnings: [], inputs: [], quickPicks: [], saveDialogs: [], openDialogs: [] };
     const shown = { errors: [], information: [], warnings: [] };
@@ -127,6 +128,8 @@ function createFakeVscode({ userSettings = {}, workspaceSettings = {}, workspace
             onDidChangeConfiguration: () => ({ dispose() {} }),
         },
         window: {
+            // Only some tests simulate the editor tabs (VS Code 1.67+); others have no tab API.
+            tabGroups,
             showErrorMessage: (message) => shown.errors.push(message),
             setStatusBarMessage: (message) => { shown.statusBar = message; return { dispose() {} }; },
             showInformationMessage: (message) => shown.information.push(message),

@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src {{cspSource}}; script-src 'nonce-{{nonce}}';">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="{{asset:shared/page.css}}">
+    <link rel="stylesheet" href="{{asset:test-connection/test-connection.css}}">
+</head>
+<body>
+    <main class="page">
+        <h1 id="title">Test connection</h1>
+        <p class="muted">The steps ssh takes to log in, checked one by one. Nothing is changed unless you press a fix button; no password is asked for or stored.</p>
+        <ol id="steps" class="steps" aria-live="polite"></ol>
+        <div class="buttons">
+            <button id="rerun" class="primary" type="button">Run Again</button>
+            <button id="copy" type="button">Copy Report</button>
+        </div>
+    </main>
+    <script nonce="{{nonce}}" src="{{asset:shared/dom.js}}"></script>
+    <script nonce="{{nonce}}" src="{{asset:test-connection/test-connection.js}}"></script>
+</body>
+</html>

@@ -24,16 +24,19 @@ Settings Webview ─┘     (app.js)                      └─ sync/controller
 - **`src/organization/`** contains the pure logic:
   - grouping, folders and colors;
   - snapshot validation (an allow-list);
-  - building the sidebar rows.
+  - building the sidebar rows, the filter chips and the group counts (`tree.js`), which the Home page reuses;
+  - host icons chosen from names (`host-icons.js`) and providers recognized from addresses, without lookups (`providers.js`).
 
   `store.js` is the only module that touches `globalState`.
 - **`src/ssh/`** reads the SSH configuration, including `Include` files, and makes minimal, backed-up edits to it.
+  - Disabling a host prefixes each line of its Host block with `#ssh-organizer-disabled `; enabling removes the prefix, restoring the block exactly. `config-reader.js` reads disabled hosts back for the sidebar.
+  - `connection-test.js` holds the steps of **Test connection**. It takes every dependency (running programs, DNS, sockets, files) as a parameter, so its tests run without a network.
 - **`src/sync/`** contains:
   - encryption (`encryption.js`);
   - the provider-independent sync engine (`engine.js`), whose comment documents the baseline model;
   - the controller that runs one synchronization at a time and keeps the status (`controller.js`);
   - one adapter per storage provider (`providers/`).
-- **`src/webviews/`** holds each Webview's HTML template, stylesheet and scripts, plus the extension-side class that renders it and validates its messages.
+- **`src/webviews/`** holds each Webview's HTML template, stylesheet and scripts, plus the extension-side class that renders it and validates its messages: the sidebar, the settings tab, the Home page (`home/`), the Test connection page (`test-connection/`) and What's New (`whats-new/`). `shared/page.css` styles the full-size pages.
 
 ## Webviews
 
@@ -47,7 +50,10 @@ Settings Webview ─┘     (app.js)                      └─ sync/controller
 - **Messages.** The Webviews never receive secrets. Every message they send is validated on the extension side:
   - The sidebar may only act on rows that exist, and only with the actions allowed for that row type (`row-actions.js`).
   - The settings tab may only run actions from a fixed list.
+  - The Home page may only run a fixed list of actions, on aliases that exist.
+  - The Test connection page may only apply a fix that the step it names offered.
 - **Native context menus** use the `webview/context` menu with the `webviewId`, `webviewSection` and `sshOrganizerKind` context keys. A row also supports a custom in-Webview menu.
+- **Keyboard shortcuts** of the host list are handled in the sidebar script. Keys VS Code would take for itself (`Ctrl+Shift+D` opens Run and Debug) are contributed as keybindings with `when: focusedView == 'sshOrganizer'` instead; they run `sshOrganizer.listShortcut`, which forwards the action to the sidebar.
 
 ## Data flow of a change
 

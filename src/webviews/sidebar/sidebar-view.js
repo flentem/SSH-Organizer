@@ -18,6 +18,15 @@ const {
 
 const VIEW_ID = 'sshOrganizer';
 const MAX_SEARCH_LENGTH = 200;
+const MAX_FILTER_CHIPS = 100;
+
+/** Keep the filter chips the Webview sends: lists of short strings only. */
+function cleanFilters(value) {
+    const list = (entries) => (Array.isArray(entries)
+        ? [...new Set(entries.filter((entry) => typeof entry === 'string' && entry.length <= 200))].slice(0, MAX_FILTER_CHIPS)
+        : []);
+    return { tags: list(value?.tags), providers: list(value?.providers), groups: list(value?.groups) };
+}
 
 /**
  * @typedef {object} SidebarHandlers
@@ -45,16 +54,26 @@ class SidebarViewProvider {
         this.view = undefined;
         /** Rows of the last render, by id. */
         this.nodesById = new Map();
+        /** The filter chips chosen in the sidebar. */
+        this.filters = cleanFilters();
+        /** A form to open once the Webview is ready (from the Home page, for example). */
+        this.pendingForm = undefined;
+        /** True once the Webview's script has started. */
+        this.ready = false;
     }
 
     /** Called by VS Code when the view becomes visible. */
     resolveWebviewView(webviewView) {
         this.view = webviewView;
+        this.ready = false;
         webviewView.webview.options = webviewOptions(this.vscode);
         webviewView.webview.html = renderWebviewHtml(webviewView.webview, this.vscode, 'sidebar/sidebar.html');
         webviewView.webview.onDidReceiveMessage((message) => this.handleMessage(message));
         webviewView.onDidDispose(() => {
-            if (this.view === webviewView) this.view = undefined;
+            if (this.view === webviewView) {
+                this.view = undefined;
+                this.ready = false;
+            }
         });
         this.render();
     }
@@ -67,7 +86,7 @@ class SidebarViewProvider {
     render() {
         if (!this.view) return;
         const preferences = this.app.store.readPreferences();
-        const { rows, nodesById } = buildSidebarRows({
+        const { rows, nodesById, facets } = buildSidebarRows({
             organizer: this.app.store.readOrganizer(),
             catalog: this.app.catalog(),
             filter: this.app.searchText,
@@ -76,11 +95,14 @@ class SidebarViewProvider {
             lastConnected: this.app.store.readLastConnected(),
             openAliases: new Set(this.app.openWindows ? this.app.openWindows.openWindows().keys() : []),
             reachability: (alias) => this.app.reachability?.statusOf(alias),
+            reachabilityDetail: (alias) => this.app.reachability?.detailOf?.(alias),
+            filters: this.filters,
         });
         this.nodesById = nodesById;
         this.post({
             type: 'data',
             rows,
+            facets,
             rowActions: ROW_ACTIONS,
             bulkActions: BULK_ROW_ACTIONS,
             status: this.app.statusDetail(),
@@ -95,6 +117,24 @@ class SidebarViewProvider {
 
     focusSearch() {
         this.post({ type: 'focus' });
+    }
+
+    /**
+     * Open a host's form in the sidebar, e.g. "Edit" from the Home page. The view may still be
+     * loading; the form then opens as soon as it is ready.
+     */
+    openHostForm(action, alias) {
+        const id = nodeId({ type: 'host', host: alias });
+        if (!ROW_FORM_ACTIONS.includes(action)) return;
+        this.app.searchText = '';
+        this.filters = cleanFilters();
+        this.post({ type: 'query', q: '' });
+        if (this.view && this.ready) {
+            this.render();
+            this.post({ type: 'openForm', action, id });
+        } else {
+            this.pendingForm = { action, id };
+        }
     }
 
     clearSearch() {
@@ -123,7 +163,7 @@ class SidebarViewProvider {
             return;
         }
         // Color and warning entries carry their value; "custom" color opens the HEX form.
-        if ((action === 'color' && value !== 'custom') || action === 'warning') {
+        if ((action === 'color' && value !== 'custom') || action === 'warning' || action === 'icon') {
             await this.handlers.submitForm(action, node, value ?? null);
             return;
         }
@@ -138,6 +178,15 @@ class SidebarViewProvider {
         if (!message || typeof message !== 'object') return;
         switch (message.type) {
             case 'ready':
+                this.ready = true;
+                this.render();
+                if (this.pendingForm) {
+                    this.post({ type: 'openForm', ...this.pendingForm });
+                    this.pendingForm = undefined;
+                }
+                break;
+            case 'filter':
+                this.filters = cleanFilters(message.value);
                 this.render();
                 break;
             case 'search':

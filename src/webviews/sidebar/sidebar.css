@@ -236,10 +236,65 @@ main {
 }
 
 .label {
-    flex: 1;
+    flex: 0 1 auto;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
+}
+
+/* After the name: address, provider and tags (hosts) or the number of hosts (groups).
+   It takes the remaining width, so the indicators after it stay at the end of the row. */
+.details {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--vscode-descriptionForeground);
+    font-size: 12px;
+}
+
+.details > * {
+    margin-left: 5px;
+}
+
+.details .fav-star {
+    width: 11px;
+    height: 11px;
+    margin-left: 4px;
+    vertical-align: -1px;
+    color: var(--vscode-charts-yellow, #facc15);
+    fill: currentColor;
+}
+
+.details .tag-text {
+    margin-left: 4px;
+}
+
+.details .down-count {
+    margin-left: 0;
+    color: var(--vscode-charts-red, #f87171);
+}
+
+.details .disabled-label {
+    font-style: italic;
+}
+
+/* Disabled hosts: still listed, greyed out. */
+.row.disabled .label,
+.row.disabled .details {
+    opacity: .6;
+}
+
+.row.disabled .label {
+    text-decoration: line-through;
+    text-decoration-color: var(--vscode-descriptionForeground);
+}
+
+/* The key file of this host is not on this computer. */
+.key-indicator {
+    width: 13px;
+    height: 13px;
+    color: var(--vscode-charts-yellow, #facc15);
 }
 
 .group .label {
@@ -266,9 +321,22 @@ main {
     display: flex;
 }
 
-.row:hover:has(.actions) .label,
-.row:focus-within:has(.actions) .label {
-    margin-right: 66px;
+/* The row makes room for its buttons, so no text runs underneath them. */
+.row.host:hover,
+.row.host:focus-within {
+    padding-right: 88px;
+}
+
+.row.folder:hover,
+.row.folder:focus-within {
+    padding-right: 68px;
+}
+
+.row.group:hover,
+.row.group:focus-within,
+.row.recent:hover,
+.row.recent:focus-within {
+    padding-right: 24px;
 }
 
 .actions button {
@@ -347,6 +415,16 @@ main {
     border: 1px dashed var(--vscode-input-border, #8886);
 }
 
+.formbox label.checkbox {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.formbox label.checkbox input {
+    width: auto;
+}
+
 /* "Key file and jump host" section of the host forms. */
 .formbox details {
     margin-top: 14px;
@@ -387,26 +465,44 @@ main {
     flex: none;
 }
 
+/* A VS Code window is connected to this host: a blue dot at the top. */
 .open-dot {
+    position: absolute;
+    right: -2px;
+    top: -1px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--vscode-charts-blue, #60a5fa);
+    box-shadow: 0 0 0 1.5px var(--vscode-sideBar-background, #181818);
+}
+
+/* Status check: green up, red down, grey ring not checked, yellow for a group with both. */
+.status-dot {
     position: absolute;
     right: -2px;
     bottom: -1px;
     width: 7px;
     height: 7px;
     border-radius: 50%;
-    background: var(--vscode-charts-green, #4ade80);
     box-shadow: 0 0 0 1.5px var(--vscode-sideBar-background, #181818);
 }
 
-.down-dot {
-    position: absolute;
-    left: -2px;
-    bottom: -1px;
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
+.status-dot.up {
+    background: var(--vscode-charts-green, #4ade80);
+}
+
+.status-dot.down {
     background: var(--vscode-charts-red, #f87171);
-    box-shadow: 0 0 0 1.5px var(--vscode-sideBar-background, #181818);
+}
+
+.status-dot.mixed {
+    background: var(--vscode-charts-yellow, #facc15);
+}
+
+.status-dot.unknown {
+    background: var(--vscode-sideBar-background, #181818);
+    border: 1.5px solid var(--vscode-descriptionForeground, #888);
 }
 
 /* Colored dots for a host's tags, after its name. */
@@ -424,8 +520,89 @@ main {
     flex: none;
 }
 
-/* The tag filter button shows when a filter is active. */
-#tagFilter.active {
+/* ---- Filter chips under the search box ---- */
+
+.filters {
+    margin-top: 5px;
+    padding: 4px 2px 2px;
+    font-size: 11px;
+}
+
+.filters[hidden] {
+    display: none;
+}
+
+.filter-row {
+    display: flex;
+    gap: 6px;
+    align-items: baseline;
+    margin-bottom: 4px;
+}
+
+.filter-title {
+    flex: none;
+    width: 58px;
+    padding-top: 3px;
+    color: var(--vscode-descriptionForeground);
+    text-transform: uppercase;
+    letter-spacing: .4px;
+    font-size: 10px;
+}
+
+.chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    min-width: 0;
+}
+
+.chip {
+    gap: 5px;
+    padding: 1px 7px;
+    border: 1px solid var(--vscode-input-border, #8884);
+    border-radius: 10px;
+    font-size: 11px;
+    line-height: 16px;
+}
+
+.chip[aria-pressed=true] {
+    border-color: var(--vscode-focusBorder, #0078d4);
+    background: var(--vscode-list-activeSelectionBackground, #04395e);
+    color: var(--vscode-list-activeSelectionForeground, #fff);
+}
+
+.chip-count {
+    color: var(--vscode-descriptionForeground);
+}
+
+.chip[aria-pressed=true] .chip-count {
+    color: inherit;
+    opacity: .8;
+}
+
+.filter-empty {
+    color: var(--vscode-descriptionForeground);
+    padding: 2px 0 4px;
+}
+
+.filter-footer {
+    display: flex;
+    gap: 10px;
+}
+
+button.link {
+    padding: 0;
+    color: var(--vscode-textLink-foreground, #3794ff);
+    font-size: 11px;
+}
+
+button.link:hover {
+    background: none;
+    text-decoration: underline;
+}
+
+/* The filter button shows when a filter is active. */
+#filter.active {
     color: var(--vscode-focusBorder, #0078d4);
     background: var(--vscode-toolbar-activeBackground, #5a5d5e40);
 }
@@ -436,8 +613,23 @@ main {
 .row:hover .note-indicator,
 .row:focus-within .note-indicator,
 .row:hover .warning-indicator,
-.row:focus-within .warning-indicator {
+.row:focus-within .warning-indicator,
+.row:hover .key-indicator,
+.row:focus-within .key-indicator {
     display: none;
+}
+
+/* Keyboard shortcut after a menu item. */
+.menu button .key-hint {
+    margin-left: auto;
+    padding-left: 14px;
+    color: var(--vscode-descriptionForeground);
+    font-size: 11px;
+}
+
+.menu button:hover .key-hint {
+    color: inherit;
+    opacity: .8;
 }
 
 /* ---- Hover card (row details) ---- */
@@ -475,9 +667,21 @@ main {
     overflow-wrap: anywhere;
 }
 
+.hover-facts {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 1px 10px;
+    margin-top: 4px;
+    overflow-wrap: anywhere;
+}
+
+.hover-fact-name {
+    color: var(--vscode-descriptionForeground);
+}
+
 .hover-open {
     margin-top: 2px;
-    color: var(--vscode-charts-green, #4ade80);
+    color: var(--vscode-charts-blue, #60a5fa);
 }
 
 .hover-reachable {

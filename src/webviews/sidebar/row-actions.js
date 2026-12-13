@@ -25,6 +25,7 @@ const MENU_LAYOUT = Object.freeze({
             { submenu: 'copy', label: 'Copy', items: [['copyHostname', 'Hostname'], ['copyAlias', 'SSH alias'], ['copySshCommand', 'SSH command'], ['copyAsSshConfig', 'SSH config']] },
             ['tags', 'Tags'],
             ['color', 'Color'],
+            ['icon', 'Icon'],
         ],
         [
             {
@@ -43,6 +44,12 @@ const MENU_LAYOUT = Object.freeze({
             { submenu: 'organize', label: 'Organize', items: [['move', 'Move to group…'], ['favorite', 'Toggle favorite']] },
         ],
         [
+            ['testConnection', 'Test connection…'],
+            ['setUpKey', 'Set up SSH key…'],
+            ['disableHost', 'Disable host'],
+            ['enableHost', 'Enable host'],
+        ],
+        [
             ['forgetHost', 'Reset host organization'],
             ['deleteHost', 'Delete host'],
         ],
@@ -54,7 +61,8 @@ const MENU_LAYOUT = Object.freeze({
     ],
     group: [
         [['addGroup', 'Create subgroup…'], ['rename', 'Rename…']],
-        [['copyAsSshConfig', 'Copy as SSH config'], ['color', 'Color'], ['warning', 'Connection warning']],
+        [['copyAsSshConfig', 'Copy as SSH config'], ['color', 'Color'], ['icon', 'Icon'], ['warning', 'Connection warning']],
+        [['disableHost', 'Disable its hosts'], ['enableHost', 'Enable its hosts']],
         [['deleteGroup', 'Remove group']],
     ],
     recent: [
@@ -75,7 +83,7 @@ const ROW_ACTIONS = Object.freeze(Object.fromEntries(Object.keys(MENU_LAYOUT).ma
  * every selected row type supports; the extension checks this again.
  */
 const BULK_ROW_ACTIONS = Object.freeze({
-    host: ['open', 'openTerminal', 'move', 'favorite', 'tags', 'copyAsSshConfig', 'color', 'forgetHost', 'deleteHost'],
+    host: ['open', 'openTerminal', 'runCommand', 'move', 'favorite', 'tags', 'copyAsSshConfig', 'color', 'icon', 'disableHost', 'enableHost', 'forgetHost', 'deleteHost'],
     folder: ['open', 'openTerminal', 'color', 'removeFolder'],
     group: ['copyAsSshConfig', 'color', 'deleteGroup'],
 });
@@ -84,13 +92,31 @@ const BULK_ROW_ACTIONS = Object.freeze({
 const MAX_BULK_ROWS = 500;
 
 /** Row actions completed through a sidebar form; the form posts a `form` message. */
-const ROW_FORM_ACTIONS = Object.freeze(['addGroup', 'rename', 'addFolder', 'move', 'color', 'editHost', 'duplicateHost', 'notes', 'warning', 'commands', 'runCommand', 'forwards', 'startForward', 'tags']);
+const ROW_FORM_ACTIONS = Object.freeze(['addGroup', 'rename', 'addFolder', 'move', 'color', 'icon', 'editHost', 'duplicateHost', 'notes', 'warning', 'commands', 'runCommand', 'forwards', 'startForward', 'tags']);
 
 /** Forms opened from the toolbar, not bound to a row. */
 const TOOLBAR_FORM_ACTIONS = Object.freeze(['addGroup', 'newHost']);
 
 /** Commands the sidebar toolbar may run without a row. */
-const TOOLBAR_ACTIONS = Object.freeze(['syncNow', 'configureSync', 'refresh', 'manageTags']);
+const TOOLBAR_ACTIONS = Object.freeze(['syncNow', 'configureSync', 'refresh', 'manageTags', 'home']);
+
+/**
+ * Keyboard shortcuts of the list: key -> action, per row type. The sidebar shows them next
+ * to the menu items and the settings page lists them. `Mod` is Ctrl, or Cmd on macOS.
+ */
+const SHORTCUTS = Object.freeze([
+    ['Enter', 'Connect (default window)', null],
+    ['Mod+Enter', 'Connect in new window', 'open'],
+    ['Alt+Enter', 'Open in terminal', 'openTerminal'],
+    ['Shift+Enter', 'Run a saved command', 'runCommand'],
+    ['Mod+C', 'Copy the SSH command', 'copySshCommand'],
+    ['F2', 'Edit the host / rename the group', 'editHost'],
+    ['Mod+D', 'Add to / remove from favorites', 'favorite'],
+    ['Mod+Shift+D', 'Duplicate the host', 'duplicateHost'],
+    ['Delete', 'Delete the host, folder or group', 'deleteHost'],
+    ['Mod+F', 'Search hosts', null],
+    ['Mod+Alt+S', 'Quick Connect from anywhere (Ctrl+Cmd+S on macOS)', null],
+].map(Object.freeze));
 
 /** Menu items a user can hide in the settings: `<row type>.<action>`. */
 const HIDEABLE_MENU_ITEMS = Object.freeze(Object.keys(MENU_LAYOUT).flatMap((type) => ROW_ACTIONS[type].map((action) => type + '.' + action)));
@@ -107,6 +133,7 @@ module.exports = {
     ROW_FORM_ACTIONS,
     TOOLBAR_FORM_ACTIONS,
     TOOLBAR_ACTIONS,
+    SHORTCUTS,
     HIDEABLE_MENU_ITEMS,
     menuItems,
     rowSupportsAction,

@@ -33,6 +33,11 @@ const { registerImportCommands } = require('./commands/import-commands');
 const { registerSavedCommands } = require('./commands/saved-commands');
 const { registerPortForwards } = require('./commands/port-forwards');
 const { registerConfigCheck } = require('./commands/config-check-commands');
+const { registerKeyCommands } = require('./commands/key-commands');
+const { registerTestConnection } = require('./commands/test-connection-commands');
+const { HomePanel, isEmptyWindow } = require('./webviews/home/home-panel');
+const { WhatsNewPanel, releasesBetween } = require('./whats-new');
+const { registerCommand } = require('./commands/command-helpers');
 const { isValidIdentityFile } = require('./ssh/hosts');
 const { createConnectionWarning } = require('./connection-warning');
 const { warnAboutLegacyExtensions } = require('./legacy-extensions');
@@ -110,14 +115,37 @@ function activate(context) {
         runAction: (action) => executeCommand(vscode, action),
     });
 
+    const savePreferenceChanges = async (changes) => {
+        await app.store.writePreferences({ ...app.store.readPreferences(), ...changes });
+        app.reachability.update();
+        app.notifyChanged();
+    };
+    const editInSidebar = async (alias) => {
+        await executeCommand(vscode, 'focus');
+        sidebar.openHostForm('editHost', alias);
+    };
+    const homePanel = new HomePanel(vscode, app, {
+        runAction: (action, node) => executeCommand(vscode, action, node),
+        editHost: (alias) => editInSidebar(alias),
+        savePreferences: savePreferenceChanges,
+    });
+    const whatsNewPanel = new WhatsNewPanel(vscode, {
+        run: (feature) => (feature.page
+            ? settingsPanel.open(feature.page)
+            : executeCommand(vscode, feature.command)),
+    });
+
     context.subscriptions.push(
         settingsPanel,
+        homePanel,
+        whatsNewPanel,
         syncController,
         app.openWindows,
         app.reachability,
         app.onDidChange(() => {
             sidebar.render();
             settingsPanel.update();
+            homePanel.update();
         }),
         vscode.window.registerWebviewViewProvider(VIEW_ID, sidebar),
         createConnectionWarning(vscode, app),
@@ -136,6 +164,16 @@ function activate(context) {
     registerImportCommands(vscode, context, app);
     registerConfigCheck(vscode, context, app);
     registerNativeMenuCommands(vscode, context, sidebar);
+    registerKeyCommands(vscode, context, app, { pickIdentityFile: () => pickIdentityFile() });
+    registerTestConnection(vscode, context, app, sidebar);
+    registerCommand(vscode, context, 'home', () => homePanel.open());
+    registerCommand(vscode, context, 'whatsNew', () => {
+        if (!whatsNewPanel.open(releasesBetween(undefined, version))) vscode.window.showInformationMessage('SSH Organizer ' + version + ': nothing new to show.');
+    });
+    // Keyboard shortcuts VS Code itself would otherwise take (see `keybindings` in package.json).
+    registerCommand(vscode, context, 'listShortcut', (action) => {
+        if (['duplicateHost'].includes(action)) sidebar.post({ type: 'shortcut', action });
+    });
 
     app.reloadSshConfig();
     warnAboutLegacyExtensions(vscode).catch(() => {});
@@ -155,6 +193,20 @@ function activate(context) {
     }
     // A window opened on an SSH host, also through Remote - SSH itself, counts as recent.
     if (app.connectedHost) app.recordRecentHost(app.connectedHost.alias).catch(() => {});
+
+    showStartupPages(app, { homePanel, whatsNewPanel }).catch(() => {});
+}
+
+/**
+ * After an update that brought features, show What's New once. Otherwise, in a window with
+ * nothing open, show the Home page (unless turned off).
+ */
+async function showStartupPages(app, { homePanel, whatsNewPanel }) {
+    const previous = app.store.readLastVersion();
+    if (previous !== version) await app.store.writeLastVersion(version);
+    // A first install gets the walkthrough from VS Code instead.
+    if (previous && previous !== version && whatsNewPanel.open(releasesBetween(previous, version))) return;
+    if (app.store.readPreferences().homeOnStartup !== 'never' && isEmptyWindow(vscode)) homePanel.open();
 }
 
 /**

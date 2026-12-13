@@ -2,7 +2,7 @@
 // Helpers shared by the command modules.
 const { groupPath } = require('../organization/grouping');
 const { validateSnapshot } = require('../organization/snapshot');
-const { addHostBlocks } = require('../ssh/config-writer');
+const { addHostBlocks, enableHostBlock } = require('../ssh/config-writer');
 
 const COMMAND_PREFIX = 'sshOrganizer.';
 
@@ -46,6 +46,13 @@ async function pickHost(vscode, app, node) {
  */
 async function ensureLocalHost(vscode, app, alias) {
     if (app.sshConfig.hasAlias(alias)) return true;
+    if (app.sshConfig.isDisabled(alias)) {
+        if (!await confirmModal(vscode, alias + ' is disabled, so ssh does not see it. Enable it and continue?', 'Enable host')) return false;
+        enableHostBlock(app.sshConfig.configFile(), alias);
+        app.reloadSshConfig();
+        app.sync.schedule();
+        return true;
+    }
     const synced = app.store.readRemoteTargets()[alias];
     if (!synced) return true;
     const target = validateSnapshot({ groups: [], hosts: {}, targets: { [alias]: synced } }).targets[alias];

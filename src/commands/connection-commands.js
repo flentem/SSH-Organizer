@@ -124,6 +124,8 @@ function registerConnectionCommands(vscode, context, app, sidebar) {
 
     register('getStarted', () => vscode.commands.executeCommand('workbench.action.openWalkthrough', WALKTHROUGH_ID, false));
 
+    register('openKeybindings', () => vscode.commands.executeCommand('workbench.action.openGlobalKeybindings', 'sshOrganizer'));
+
     register('refresh', () => {
         app.reloadSshConfig();
         if (app.store.readPreferences().checkReachability) app.reachability?.checkNow().catch(() => {});

@@ -41,4 +41,4 @@ async function openPage(page, templatePath) {
 const openSidebar = (page) => openPage(page, 'sidebar/sidebar.html');
 const openSettings = (page) => openPage(page, 'settings/settings.html');
 
-module.exports = { openSidebar, openSettings };
+module.exports = { openPage, openSidebar, openSettings };

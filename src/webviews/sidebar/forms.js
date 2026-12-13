@@ -112,6 +112,30 @@
                     const card = createElement('div', 'list-card');
                     const inputs = {};
                     for (const field of fields) {
+                        if (field.type === 'checkbox') {
+                            const wrapper = createElement('label', 'checkbox');
+                            const input = createElement('input');
+                            input.type = 'checkbox';
+                            input.checked = entry[field.key] === true;
+                            wrapper.append(input, document.createTextNode(field.label));
+                            card.append(wrapper);
+                            inputs[field.key] = input;
+                            continue;
+                        }
+                        if (field.type === 'select') {
+                            const wrapper = createElement('label', '', field.label);
+                            const select = createElement('select');
+                            for (const [value, label] of field.options) {
+                                const option = createElement('option', '', label);
+                                option.value = value;
+                                select.append(option);
+                            }
+                            select.value = entry[field.key] || field.options[0][0];
+                            wrapper.append(select);
+                            card.append(wrapper);
+                            inputs[field.key] = select;
+                            continue;
+                        }
                         inputs[field.key] = addField(field.label, entry[field.key], field.type || 'text', card);
                         if (field.placeholder) inputs[field.key].placeholder = field.placeholder;
                     }
@@ -136,7 +160,8 @@
                 for (const entry of entries) addCard(entry);
                 addButton.onclick = () => Object.values(addCard())[0].focus();
                 form.append(container, addButton);
-                return () => cards.map(({ inputs }) => Object.fromEntries(Object.entries(inputs).map(([key, input]) => [key, input.value])));
+                return () => cards.map(({ inputs }) => Object.fromEntries(Object.entries(inputs)
+                    .map(([key, input]) => [key, input.type === 'checkbox' ? input.checked : input.value])));
             }
 
             /** Collapsible key file and jump host fields; written to the local SSH config only. */
@@ -241,10 +266,14 @@
             }
 
             if (action === 'commands') {
-                form.append(createElement('p', 'hint', 'One-click commands for this host, run in a terminal over SSH. You stay in the remote shell afterwards. Synchronized with your other computers, encrypted.'));
+                form.append(createElement('p', 'hint', 'One-click commands for this host, run in a terminal over SSH. Synchronized with your other computers, encrypted.'));
+                form.append(createElement('p', 'hint', 'Write {{name}} or {{name:default}} to be asked for a value when the command runs, e.g. journalctl -u {{service:nginx}}. '
+                    + 'Answers become part of the command line; let the server ask for passwords itself.'));
                 return addListEditor(node.commands?.length ? node.commands : [{}], [
                     { key: 'name', label: 'Name', placeholder: 'Tail nginx errors' },
-                    { key: 'command', label: 'Command', placeholder: 'sudo tail -f /var/log/nginx/error.log' },
+                    { key: 'command', label: 'Command', placeholder: 'tail -f /var/log/nginx/error.log' },
+                    { key: 'root', label: 'Run as root (through sudo)', type: 'checkbox' },
+                    { key: 'after', label: 'After it ran', type: 'select', options: [['stay', 'Stay connected in a shell'], ['close', 'Show the result, then close']] },
                 ], 'Add command', 30);
             }
 

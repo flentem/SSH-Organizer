@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src {{cspSource}}; script-src 'nonce-{{nonce}}';">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="{{asset:shared/page.css}}">
+    <link rel="stylesheet" href="{{asset:home/home.css}}">
+</head>
+<body>
+    <main class="page">
+        <section class="banner">
+            <div class="banner-text">
+                <h1>SSH Home</h1>
+                <p>Pick a server and you are in.</p>
+                <div id="counters" class="counters" role="status"></div>
+            </div>
+            <svg class="banner-art" viewBox="0 0 320 170" aria-hidden="true">
+                <g class="art-lines">
+                    <path d="M118 74 Q190 30 246 28"/>
+                    <path d="M118 84 Q200 70 262 72"/>
+                    <path d="M118 94 Q200 110 254 118"/>
+                    <path d="M118 104 Q180 150 230 152"/>
+                </g>
+                <g class="art-window">
+                    <rect x="22" y="50" width="96" height="74" rx="8"/>
+                    <path d="M22 64h96"/>
+                    <circle cx="31" cy="57" r="2.2"/><circle cx="39" cy="57" r="2.2"/><circle cx="47" cy="57" r="2.2"/>
+                    <path class="art-prompt" d="m40 84 12 9-12 9M60 104h22"/>
+                </g>
+                <g class="art-server" transform="translate(238 12)">
+                    <rect width="40" height="14" rx="3"/><rect y="17" width="40" height="14" rx="3"/>
+                    <circle class="up" cx="33" cy="7" r="2.4"/><circle class="up" cx="33" cy="24" r="2.4"/>
+                </g>
+                <g class="art-server" transform="translate(262 56)">
+                    <rect width="40" height="14" rx="3"/><rect y="17" width="40" height="14" rx="3"/>
+                    <circle class="up" cx="33" cy="7" r="2.4"/><circle class="up" cx="33" cy="24" r="2.4"/>
+                </g>
+                <g class="art-server" transform="translate(254 102)">
+                    <rect width="40" height="14" rx="3"/><rect y="17" width="40" height="14" rx="3"/>
+                    <circle class="up" cx="33" cy="7" r="2.4"/><circle class="down" cx="33" cy="24" r="2.4"/>
+                </g>
+                <g class="art-server" transform="translate(228 138)">
+                    <rect width="40" height="14" rx="3"/>
+                    <circle class="up" cx="33" cy="7" r="2.4"/>
+                </g>
+            </svg>
+        </section>
+
+        <div class="toolbar">
+            <input id="search" type="search" placeholder="Search hosts by name, address, tag, group or provider" aria-label="Search hosts" autocomplete="off">
+            <button id="addHost" class="primary" type="button">Add Host</button>
+            <button id="checkStatus" type="button">Check Status</button>
+        </div>
+        <label class="startup"><input id="openOnStartup" type="checkbox"> Open this page when a window has no folder, file or connection open</label>
+
+        <div id="content"></div>
+        <p class="keys muted">Type to search · <kbd>Enter</kbd> connects · <kbd id="modKey">Ctrl</kbd>+<kbd>Enter</kbd> new window · <kbd>Alt</kbd>+<kbd>Enter</kbd> terminal · arrow keys move · <kbd>/</kbd> search · <kbd>Esc</kbd> clears</p>
+    </main>
+    <script nonce="{{nonce}}" src="{{asset:shared/dom.js}}"></script>
+    <script nonce="{{nonce}}" src="{{asset:sidebar/icons.js}}"></script>
+    <script nonce="{{nonce}}" src="{{asset:home/home.js}}"></script>
+</body>
+</html>

@@ -48,13 +48,36 @@
                 if (row.description) title.append(createElement('span', 'hover-alias', row.description));
                 const connection = connectionText(row.target);
                 if (connection) parts.push(createElement('div', 'hover-detail', connection));
-                if (row.reachable === 'up') parts.push(createElement('div', 'hover-reachable', 'Reachable: the SSH port answers'));
-                if (row.reachable === 'down') parts.push(createElement('div', 'hover-unreachable', 'Not reachable: no answer on the SSH port'));
+                const facts = [];
+                if (row.provider) facts.push(['Provider', row.provider]);
+                if (row.sshOptions?.proxyJump) facts.push(['Jump host', row.sshOptions.proxyJump]);
+                if (row.sshOptions?.identityFile) facts.push(['Key file', row.sshOptions.identityFile]);
+                if (facts.length) {
+                    const table = createElement('div', 'hover-facts');
+                    for (const [name, value] of facts) table.append(createElement('span', 'hover-fact-name', name), createElement('span', '', value));
+                    parts.push(table);
+                }
+                if (row.disabled) parts.push(createElement('div', 'hover-warning caution', 'Disabled: ssh and Remote - SSH do not see this host. Enable it from its menu.'));
+                if (row.keyMissing) parts.push(createElement('div', 'hover-warning caution', 'The key file ' + row.keyMissing + ' is not on this computer. Set up SSH key… fixes it.'));
+                const checked = [
+                    Number.isFinite(row.reachableMs) ? row.reachableMs + ' ms' : '',
+                    Number.isFinite(row.checkedAt) ? 'checked ' + relativeTime(row.checkedAt) : '',
+                ].filter(Boolean).join(', ');
+                const suffix = checked ? ' (' + checked + ')' : '';
+                if (row.reachable === 'up') parts.push(createElement('div', 'hover-reachable', 'Reachable: the SSH port answers' + suffix));
+                if (row.reachable === 'down') parts.push(createElement('div', 'hover-unreachable', 'Not reachable: no answer on the SSH port' + suffix));
                 if (row.openWindow) parts.push(createElement('div', 'hover-open', 'Open in a VS Code window. Connecting switches to it.'));
                 if (Number.isFinite(row.lastConnected)) parts.push(createElement('div', 'hover-time', 'Last connected ' + relativeTime(row.lastConnected)));
                 if (row.missing) parts.push(createElement('div', 'hover-detail', 'Not in this computer\'s SSH configuration yet'));
             }
             if (row.type === 'folder') parts.push(createElement('div', 'hover-detail', 'Remote folder'));
+            if (row.type === 'group' && row.hostCount) {
+                const summary = [row.hostCount === 1 ? '1 host' : row.hostCount + ' hosts'];
+                if (row.upCount) summary.push(row.upCount + ' up');
+                if (row.downCount) summary.push(row.downCount + ' down');
+                if (row.disabledCount) summary.push(row.disabledCount + ' disabled');
+                parts.push(createElement('div', 'hover-time', summary.join(' · ')));
+            }
             if (row.warning) {
                 parts.push(createElement('div', 'hover-warning ' + row.warning,
                     WARNING_LABELS[row.warning] + ': windows connected to these hosts show a warning'));
