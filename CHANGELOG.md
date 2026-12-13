@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-13
+
+### Changed
+- **Connect to a host with** (Settings › General) replaces the double-click switch: double-click (the default), single click, or only Enter and the connect buttons. The sidebar and the Home page both follow it, and so do remote folders, which no longer open on a single click. A single click now only selects a Home page card. If you had turned double-click off, the new setting starts at "only Enter and the buttons".
+
+### Fixed
+- **Test connection…** on a host that only arrived through sync no longer refuses with "not in this computer's SSH configuration yet": it asks once to add the host, like connecting does.
+
 ## [0.3.0] - 2026-12-13
 
 ### Added
@@ -20,7 +28,6 @@ All notable changes to this project are documented here. The format follows [Kee
 - **What's New:** after an update with new features, a page lists them once, each with a button to try it. Also **SSH Organizer: What's New** and **Settings › About**.
 
 ### Changed
-- **Connect to a host with** (Settings › General) replaces the double-click switch: double-click (the default), single click, or only Enter and the connect buttons. The sidebar and the Home page both follow it, and so do remote folders, which no longer open on a single click. A single click now only selects a Home page card. If you had turned double-click off, the new setting starts at "only Enter and the buttons".
 - **Synced hosts work right away:** connecting to a host that came from sync, opening a terminal to it, or running its saved commands or port forwards no longer fails with "Import Missing SSH Hosts first". SSH Organizer asks once to add the host to this computer's SSH configuration, then continues. Saving the **Edit** form of such a host adds it with the values you entered, instead of refusing with "Import the host locally before editing".
 
 ## [0.2.0] - 2026-12-05
@@ -110,7 +117,8 @@ Afterwards, enter your storage credentials and master key again, then uninstall 
 - Export overwrites an existing file only after confirmation, and creates it with private permissions.
 - Commands that need a row in the sidebar are no longer offered in the Command Palette.
 
-[Unreleased]: https://github.com/flentem/SSH-Organizer/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/flentem/SSH-Organizer/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/flentem/SSH-Organizer/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/flentem/SSH-Organizer/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/flentem/SSH-Organizer/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/flentem/SSH-Organizer/compare/v0.1.0...v0.1.1
