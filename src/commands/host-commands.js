@@ -75,10 +75,25 @@ function createHostService(app) {
         app.sync.assertIdle(SYNC_RUNNING);
         const alias = node?.host;
         app.sshConfig.reload();
-        if (!alias || !app.sshConfig.hasAlias(alias)) throw new Error('Import the host locally before editing');
+        if (!alias || !app.hasHost(alias)) throw new Error('Host no longer exists');
         const user = trimmedString(value?.user);
         const target = { hostname: trimmedString(value?.hostname), ...(user ? { user } : {}), port: value?.port };
         const requested = normalizeHostOptions(value);
+        if (!app.sshConfig.hasAlias(alias)) {
+            // A host that only arrived through sync: saving the form adds it to this computer's
+            // SSH configuration with the entered values.
+            const hostname = target.hostname;
+            if (!hostname || hostname.includes('%')) throw new Error('Enter a literal hostname or IP address');
+            const validated = validateSnapshot({ groups: [], hosts: {}, targets: { [alias]: target } }).targets;
+            const configFile = app.sshConfig.configFile();
+            if (fs.existsSync(configFile) && app.sshConfig.warnings.length) {
+                throw new Error('Resolve SSH configuration read warnings before adding a host: ' + app.sshConfig.warnings.join('; '));
+            }
+            addHostBlocks(configFile, validated, app.sshConfig.aliases, { [alias]: requested });
+            await app.store.forgetRemoteTarget(alias);
+            afterSshConfigChange();
+            return;
+        }
         const current = app.sshConfig.options[alias] || {};
         const changes = {};
         for (const key of ['identityFile', 'proxyJump']) {

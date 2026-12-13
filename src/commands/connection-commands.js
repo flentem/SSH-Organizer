@@ -3,7 +3,7 @@
 const os = require('os');
 const grouping = require('../organization/grouping');
 const { isValidHostAlias, hostAliasFromRemoteUri, REMOTE_AUTHORITY_PREFIX } = require('../ssh/hosts');
-const { registerCommand, executeCommand, pickHost } = require('./command-helpers');
+const { registerCommand, executeCommand, pickHost, ensureLocalHost } = require('./command-helpers');
 const { buildSshTerminalCommand, resolveSshExecutable } = require('../ssh/terminal');
 const { announceConnection } = require('../connected-host');
 const { homepage, publisher, name: packageName } = require('../../package.json');
@@ -24,9 +24,7 @@ async function connect(vscode, app, node, newWindow) {
     const alias = await pickHost(vscode, app, node);
     if (!alias || !isValidHostAlias(alias)) return;
     if (!vscode.extensions.getExtension(REMOTE_SSH_EXTENSION_ID)) throw new Error('Install Microsoft Remote - SSH first.');
-    if (!app.sshConfig.hasAlias(alias) && app.store.readRemoteTargets()[alias]) {
-        throw new Error('Import Missing SSH Hosts first, then configure your local SSH authentication.');
-    }
+    if (!await ensureLocalHost(vscode, app, alias)) return;
     const authority = REMOTE_AUTHORITY_PREFIX + alias;
     // Recorded first: connecting in the current window reloads it.
     await app.recordRecentHost(alias);
@@ -55,9 +53,7 @@ async function connect(vscode, app, node, newWindow) {
 async function openTerminal(vscode, app, node) {
     const alias = await pickHost(vscode, app, node);
     if (!alias || !isValidHostAlias(alias)) return;
-    if (!app.sshConfig.hasAlias(alias) && app.store.readRemoteTargets()[alias]) {
-        throw new Error('Import Missing SSH Hosts first, then configure your local SSH authentication.');
-    }
+    if (!await ensureLocalHost(vscode, app, alias)) return;
     const { shellPath, shellArgs } = buildSshTerminalCommand({
         alias,
         folder: node?.type === 'folder' ? node.folder : undefined,

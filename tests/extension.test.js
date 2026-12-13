@@ -1052,3 +1052,35 @@ test('a window without a folder knows its host when SSH Organizer opened it, als
         for (const client of [local, reloaded, other, late]) client.dispose();
     });
 });
+
+test('hosts that only arrived through sync are added locally when opened or edited', async () => {
+    await withTempDir(async (directory) => {
+        const config = path.join(directory, 'config');
+        fs.writeFileSync(config, 'Host one\n    HostName one.example\n');
+        const globalStorage = new Map([['syncTargets', {
+            synced: { hostname: '203.0.113.5', user: 'root', port: 22 },
+            other: { hostname: '203.0.113.6', port: 2222 },
+        }]]);
+        const client = openWindow(config, { globalStorage });
+        try {
+            // Opening a terminal asks once, then adds the host and runs ssh.
+            client.dialogs.warnings.push(undefined);
+            await client.run('openTerminal', { type: 'host', host: 'synced' });
+            assert.equal(client.terminals.length, 0, 'declining opens nothing');
+            assert.equal(readConnectionTargets(config).synced, undefined);
+            client.dialogs.warnings.push('Add host');
+            await client.run('openTerminal', { type: 'host', host: 'synced' });
+            assert.deepEqual(readConnectionTargets(config).synced, { hostname: '203.0.113.5', user: 'root', port: 22 });
+            assert.deepEqual(client.terminals[0].options.shellArgs, ['-F', config, 'synced']);
+            assert.ok(readConnectionTargets(config).one, 'existing hosts are kept');
+
+            // Saving the edit form of a synced-only host writes it with the entered values.
+            await client.submitForm('editHost', hostRow('other'), { hostname: '203.0.113.7', user: 'deploy', port: 2200, identityFile: '', proxyJump: '' });
+            assert.deepEqual(readConnectionTargets(config).other, { hostname: '203.0.113.7', user: 'deploy', port: 2200 });
+            assert.equal(client.app.store.readRemoteTargets().other, undefined);
+            assert.deepEqual(client.shown.errors, []);
+        } finally {
+            client.dispose();
+        }
+    });
+});

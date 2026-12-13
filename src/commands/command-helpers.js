@@ -1,6 +1,8 @@
 'use strict';
 // Helpers shared by the command modules.
 const { groupPath } = require('../organization/grouping');
+const { validateSnapshot } = require('../organization/snapshot');
+const { addHostBlocks } = require('../ssh/config-writer');
 
 const COMMAND_PREFIX = 'sshOrganizer.';
 
@@ -36,6 +38,29 @@ async function pickHost(vscode, app, node) {
     return vscode.window.showQuickPick(app.allHosts(), { placeHolder: 'Choose SSH host' });
 }
 
+/**
+ * Make sure a host can be used through this computer's SSH configuration. A host that only
+ * arrived through sync is added as a basic Host block after one confirmation, so it can be
+ * opened right away instead of requiring a separate import first.
+ * @returns {Promise<boolean>} false when the user declined
+ */
+async function ensureLocalHost(vscode, app, alias) {
+    if (app.sshConfig.hasAlias(alias)) return true;
+    const synced = app.store.readRemoteTargets()[alias];
+    if (!synced) return true;
+    const target = validateSnapshot({ groups: [], hosts: {}, targets: { [alias]: synced } }).targets[alias];
+    const address = (target.user ? target.user + '@' : '') + target.hostname + ' (port ' + (target.port || 22) + ')';
+    const configFile = app.sshConfig.configFile();
+    const question = alias + ' was synced from another computer and is not in ' + configFile + ' yet. '
+        + 'Add it as ' + address + '? Existing contents will be backed up. Keys and jump hosts can be set afterwards with Edit.';
+    if (!await confirmModal(vscode, question, 'Add host')) return false;
+    app.sshConfig.reload();
+    addHostBlocks(configFile, { [alias]: target }, app.sshConfig.aliases);
+    app.reloadSshConfig();
+    app.sync.schedule();
+    return true;
+}
+
 /** Resolves `{ id }` (null id = ungrouped) or undefined when cancelled. */
 function pickGroup(vscode, app) {
     const organizer = app.store.readOrganizer();
@@ -46,4 +71,4 @@ function pickGroup(vscode, app) {
     return vscode.window.showQuickPick(items);
 }
 
-module.exports = { COMMAND_PREFIX, registerCommand, executeCommand, confirmModal, pickHost, pickGroup };
+module.exports = { COMMAND_PREFIX, registerCommand, executeCommand, confirmModal, pickHost, pickGroup, ensureLocalHost };

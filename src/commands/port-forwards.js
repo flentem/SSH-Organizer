@@ -6,7 +6,7 @@ const os = require('os');
 const grouping = require('../organization/grouping');
 const { isValidForwardList } = require('../organization/snapshot');
 const { buildSshTerminalCommand, resolveSshExecutable } = require('../ssh/terminal');
-const { registerCommand, pickHost } = require('./command-helpers');
+const { registerCommand, pickHost, ensureLocalHost } = require('./command-helpers');
 
 /** Clean up the list posted by the form; empty rows are dropped, ports become numbers. */
 function requireForwardList(value) {
@@ -37,9 +37,7 @@ function registerPortForwards(vscode, context, app) {
     const describe = (entry) => 'localhost:' + entry.localPort + ' → ' + entry.remoteHost + ':' + entry.remotePort;
 
     async function start(alias, entry) {
-        if (!app.sshConfig.hasAlias(alias) && app.store.readRemoteTargets()[alias]) {
-            throw new Error('Import Missing SSH Hosts first, then configure your local SSH authentication.');
-        }
+        if (!await ensureLocalHost(vscode, app, alias)) return;
         const { shellPath, shellArgs } = buildSshTerminalCommand({
             alias,
             forward: entry,

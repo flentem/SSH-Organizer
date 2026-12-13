@@ -4,6 +4,9 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Changed
+- **Synced hosts work right away:** connecting to a host that came from sync, opening a terminal to it, or running its saved commands or port forwards no longer fails with "Import Missing SSH Hosts first". SSH Organizer asks once to add the host to this computer's SSH configuration, then continues. Saving the **Edit** form of such a host adds it with the values you entered, instead of refusing with "Import the host locally before editing".
+
 ## [0.2.0] - 2026-12-05
 
 ### Added

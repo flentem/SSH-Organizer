@@ -6,7 +6,7 @@ const os = require('os');
 const grouping = require('../organization/grouping');
 const { isValidCommandList } = require('../organization/snapshot');
 const { buildSshTerminalCommand, resolveSshExecutable } = require('../ssh/terminal');
-const { registerCommand, pickHost } = require('./command-helpers');
+const { registerCommand, pickHost, ensureLocalHost } = require('./command-helpers');
 
 /** Clean up the list posted by the form; empty rows are dropped. */
 function requireCommandList(value) {
@@ -30,9 +30,7 @@ function registerSavedCommands(vscode, context, app) {
     const displayName = (alias) => app.store.readOrganizer().hosts[alias]?.label || alias;
 
     async function run(alias, entry) {
-        if (!app.sshConfig.hasAlias(alias) && app.store.readRemoteTargets()[alias]) {
-            throw new Error('Import Missing SSH Hosts first, then configure your local SSH authentication.');
-        }
+        if (!await ensureLocalHost(vscode, app, alias)) return;
         const { shellPath, shellArgs } = buildSshTerminalCommand({
             alias,
             command: entry.command,
