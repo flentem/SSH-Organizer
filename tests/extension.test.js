@@ -262,6 +262,21 @@ test('the folder opened in a remote window is remembered for its host', async ()
         const { app } = client.views.sshOrganizer;
         await new Promise((resolve) => setTimeout(resolve, 20));
         assert.deepEqual(app.store.readOrganizer().hosts['web-1'].folders, ['/var/www/site']);
+
+        // Folders added later, without a reload (multi-root), are remembered too; local folders are not.
+        client.setWorkspaceFolders([
+            { uri: { scheme: 'vscode-remote', authority: 'ssh-remote+web-1', path: '/var/www/site' } },
+            { uri: { scheme: 'vscode-remote', authority: 'ssh-remote+web-1', path: '/etc/nginx' } },
+            { uri: { scheme: 'file', path: '/home/me/project' } },
+        ]);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        assert.deepEqual(app.store.readOrganizer().hosts['web-1'].folders, ['/var/www/site', '/etc/nginx']);
+
+        // Turned off in the settings: nothing is added.
+        await app.store.writePreferences({ ...app.store.readPreferences(), rememberFolders: false });
+        client.setWorkspaceFolders([{ uri: { scheme: 'vscode-remote', authority: 'ssh-remote+web-1', path: '/tmp' } }]);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        assert.deepEqual(app.store.readOrganizer().hosts['web-1'].folders, ['/var/www/site', '/etc/nginx']);
     } finally {
         client.dispose();
     }

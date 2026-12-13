@@ -10,6 +10,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - **Connect to a host with** (Settings › General) replaces the double-click switch: double-click (the default), single click, or only Enter and the connect buttons. The sidebar and the Home page both follow it, and so do remote folders, which no longer open on a single click. A single click now only selects a Home page card. If you had turned double-click off, the new setting starts at "only Enter and the buttons".
 
 ### Fixed
+- **Remembered folders:** with **Automatically remember opened remote folders** on, every folder of a remote window is saved under its host, also in a multi-root workspace and when a folder is added without a reload. Before, only the first folder was saved, when the window opened.
 - **Test connection…** on a host that only arrived through sync no longer refuses with "not in this computer's SSH configuration yet": it asks once to add the host, like connecting does.
 
 ## [0.3.0] - 2026-12-13
