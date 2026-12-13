@@ -4,13 +4,17 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-13
+
+### Fixed
+- **Remembered folders:** with **Automatically remember opened remote folders** on, every folder of a remote window is saved under its host, also in a multi-root workspace and when a folder is added without a reload. Before, only the first folder was saved, when the window opened.
+
 ## [0.3.1] - 2026-12-13
 
 ### Changed
 - **Connect to a host with** (Settings › General) replaces the double-click switch: double-click (the default), single click, or only Enter and the connect buttons. The sidebar and the Home page both follow it, and so do remote folders, which no longer open on a single click. A single click now only selects a Home page card. If you had turned double-click off, the new setting starts at "only Enter and the buttons".
 
 ### Fixed
-- **Remembered folders:** with **Automatically remember opened remote folders** on, every folder of a remote window is saved under its host, also in a multi-root workspace and when a folder is added without a reload. Before, only the first folder was saved, when the window opened.
 - **Test connection…** on a host that only arrived through sync no longer refuses with "not in this computer's SSH configuration yet": it asks once to add the host, like connecting does.
 
 ## [0.3.0] - 2026-12-13
@@ -118,7 +122,8 @@ Afterwards, enter your storage credentials and master key again, then uninstall 
 - Export overwrites an existing file only after confirmation, and creates it with private permissions.
 - Commands that need a row in the sidebar are no longer offered in the Command Palette.
 
-[Unreleased]: https://github.com/flentem/SSH-Organizer/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/flentem/SSH-Organizer/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/flentem/SSH-Organizer/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/flentem/SSH-Organizer/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/flentem/SSH-Organizer/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/flentem/SSH-Organizer/compare/v0.1.1...v0.2.0
