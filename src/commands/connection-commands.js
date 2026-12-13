@@ -79,12 +79,17 @@ async function openTerminal(vscode, app, node) {
  * @returns {Promise<boolean>} whether a remote SSH folder is open
  */
 async function rememberCurrentFolder(vscode, app) {
-    const uri = vscode.workspace.workspaceFolders?.[0]?.uri;
-    const alias = hostAliasFromRemoteUri(uri);
-    if (!alias) return false;
-    const known = app.store.readOrganizer().hosts[alias]?.folders || [];
-    if (!known.includes(uri.path)) {
-        await app.updateOrganizer((organizer) => grouping.addRemoteFolder(organizer, alias, uri.path));
+    // Every remote SSH folder of the window: one folder, or several in a multi-root workspace.
+    const folders = (vscode.workspace.workspaceFolders || [])
+        .map((folder) => ({ alias: hostAliasFromRemoteUri(folder.uri), path: folder.uri.path }))
+        .filter((folder) => folder.alias);
+    if (!folders.length) return false;
+    const organizer = app.store.readOrganizer();
+    const missing = folders.filter(({ alias, path }) => !(organizer.hosts[alias]?.folders || []).includes(path));
+    if (missing.length) {
+        await app.updateOrganizer((latest) => {
+            for (const { alias, path } of missing) grouping.addRemoteFolder(latest, alias, path);
+        });
     }
     return true;
 }

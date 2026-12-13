@@ -172,11 +172,11 @@ test('logo, About page and the double-click preference', { skip: skipReason }, a
         await emit(page, { type: 'result', ok: true, message: 'Action finished' });
 
         await page.getByRole('button', { name: 'General', exact: true }).click();
-        const doubleClick = page.getByLabel('Double-click a host to connect');
-        assert.equal(await doubleClick.isChecked(), true);
-        await doubleClick.uncheck();
+        const clickToConnect = page.getByLabel('Connect to a host with');
+        assert.equal(await clickToConnect.inputValue(), 'double');
+        await clickToConnect.selectOption('never');
         await page.getByRole('button', { name: 'Save preferences' }).click();
-        assert.ok((await messages(page)).some((m) => m.type === 'savePreferences' && m.value.doubleClickToConnect === false));
+        assert.ok((await messages(page)).some((m) => m.type === 'savePreferences' && m.value.clickToConnect === 'never'));
     });
 });
 

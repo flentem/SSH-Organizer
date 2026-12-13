@@ -73,6 +73,7 @@ function createFakeVscode({ userSettings = {}, workspaceSettings = {}, workspace
     const quickPicks = [];
     const statusBarItems = [];
     const diagnosticCollections = [];
+    const workspaceFolderListeners = [];
 
     const configuration = (section) => ({
         get(key, defaultValue) {
@@ -126,6 +127,10 @@ function createFakeVscode({ userSettings = {}, workspaceSettings = {}, workspace
             workspaceFolders,
             getConfiguration: configuration,
             onDidChangeConfiguration: () => ({ dispose() {} }),
+            onDidChangeWorkspaceFolders(listener) {
+                workspaceFolderListeners.push(listener);
+                return { dispose() {} };
+            },
         },
         window: {
             // Only some tests simulate the editor tabs (VS Code 1.67+); others have no tab API.
@@ -220,7 +225,13 @@ function createFakeVscode({ userSettings = {}, workspaceSettings = {}, workspace
         return webview;
     }
 
-    return { vscode, commands, dialogs, shown, views, panels, openedExternal, terminals, clipboard, quickPicks, statusBarItems, diagnosticCollections, showSidebar };
+    /** Simulate File › Add Folder to Workspace: replace the folders and notify listeners. */
+    function setWorkspaceFolders(folders) {
+        vscode.workspace.workspaceFolders = folders;
+        for (const listener of workspaceFolderListeners) listener({ added: folders, removed: [] });
+    }
+
+    return { vscode, commands, dialogs, shown, views, panels, openedExternal, terminals, clipboard, quickPicks, statusBarItems, diagnosticCollections, showSidebar, setWorkspaceFolders };
 }
 
 /**

@@ -145,7 +145,15 @@
         );
 
         element.append(title, createElement('div', 'card-detail', detail), tags, actions);
-        element.onclick = () => connect(card);
+        // Clicking selects the card; whether it also connects follows the settings.
+        element.onclick = (event) => {
+            if (event.target.closest('button')) return;
+            element.focus();
+            if (model.clickToConnect === 'single') connect(card);
+        };
+        element.ondblclick = (event) => {
+            if (!event.target.closest('button') && (model.clickToConnect || 'double') === 'double') connect(card);
+        };
         return element;
     }
 

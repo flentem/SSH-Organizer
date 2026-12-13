@@ -188,9 +188,13 @@ function activate(context) {
         (error) => syncController.setStatus('Settings cleanup failed — ' + error.message),
     );
 
-    if (app.store.readPreferences().rememberFolders) {
-        rememberCurrentFolder(vscode, app).catch(() => {});
-    }
+    // Folders opened in a remote window become shortcuts of their host: when the window opens
+    // (opening a folder reloads it), and when folders are added to the workspace later.
+    const rememberFolders = () => {
+        if (app.store.readPreferences().rememberFolders) rememberCurrentFolder(vscode, app).catch(() => {});
+    };
+    rememberFolders();
+    context.subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders?.(rememberFolders) || { dispose() {} });
     // A window opened on an SSH host, also through Remote - SSH itself, counts as recent.
     if (app.connectedHost) app.recordRecentHost(app.connectedHost.alias).catch(() => {});
 

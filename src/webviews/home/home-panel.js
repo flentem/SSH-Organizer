@@ -94,6 +94,7 @@ function buildHomeState(app) {
         },
         checkEnabled: preferences.checkReachability === true,
         defaultWindow: preferences.defaultWindow,
+        clickToConnect: preferences.clickToConnect,
         openOnStartup: preferences.homeOnStartup !== 'never',
         tags: app.store.readOrganizer().tags,
         iconChoices: app.webviewState().iconChoices,

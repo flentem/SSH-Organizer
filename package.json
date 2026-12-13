@@ -2,7 +2,7 @@
   "name": "ssh-organizer",
   "displayName": "SSH Organizer",
   "description": "Organize Remote - SSH hosts into groups, favorites and remote folders, with optional end-to-end encrypted synchronization to storage you control.",
-  "version": "0.3.0",
+  "version": "0.3.2",
   "publisher": "FlentemBV",
   "license": "MIT",
   "icon": "media/icon.png",
