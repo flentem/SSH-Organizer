@@ -63,9 +63,12 @@ test('Home: counters, sections, search, keys and card buttons', { skip: skipReas
         assert.match(await page.locator('.cards').nth(1).innerText(), /5 minutes ago/);
         assert.equal(await page.locator('#search').evaluate((input) => input === document.activeElement), true, 'the search box has the focus');
 
-        // Clicking a card connects; its buttons do the rest.
+        // A click selects a card, a double-click connects; its buttons do the rest.
         await clear(page);
         await page.locator('.card', { hasText: 'laptop' }).locator('.name').click();
+        assert.deepEqual(await messages(page), [], 'a single click does not connect');
+        assert.equal(await page.evaluate(() => document.activeElement.dataset.alias), 'laptop');
+        await page.locator('.card', { hasText: 'laptop' }).locator('.name').dblclick();
         await page.locator('.card', { hasText: 'laptop' }).getByRole('button', { name: 'Open in terminal' }).click();
         await page.locator('.card', { hasText: 'laptop' }).getByRole('button', { name: 'Edit' }).click();
         assert.deepEqual(await messages(page), [
@@ -73,6 +76,14 @@ test('Home: counters, sections, search, keys and card buttons', { skip: skipReas
             { type: 'host', alias: 'laptop', action: 'openTerminal' },
             { type: 'host', alias: 'laptop', action: 'edit' },
         ]);
+
+        // With "single click" in the settings, one click connects.
+        await emit(page, { type: 'state', state: { ...state, clickToConnect: 'single' } });
+        await clear(page);
+        await page.locator('.card', { hasText: 'laptop' }).locator('.name').click();
+        assert.deepEqual(await messages(page), [{ type: 'host', alias: 'laptop', action: 'openCurrent' }]);
+        await emit(page, { type: 'state', state });
+        await clear(page);
 
         // Typing searches; Enter connects to the first result, Ctrl+Enter in a new window.
         await page.locator('#search').fill('lap');

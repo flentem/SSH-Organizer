@@ -46,6 +46,7 @@
         contextMenu: 'native',
         sortHosts: 'name',
         doubleClickToConnect: true,
+        clickToConnect: 'double',
         favorites: true,
         showRecent: true,
         rememberFolders: true,
@@ -370,8 +371,12 @@
         const current = preferences();
         const connection = addSection('Connection preferences');
         const defaultWindow = addSelect(connection, 'Default host connection', current.defaultWindow || 'current', [['current', 'Current window'], ['new', 'New window']]);
-        const doubleClick = addCheckbox(connection, 'Double-click a host to connect', current.doubleClickToConnect !== false,
-            'When off, connect with Enter, the connect buttons or the context menu.');
+        const clickToConnect = addSelect(connection, 'Connect to a host with', current.clickToConnect || (current.doubleClickToConnect === false ? 'never' : 'double'), [
+            ['double', 'Double-click (a single click selects)'],
+            ['single', 'Single click'],
+            ['never', 'Only Enter and the connect buttons'],
+        ]);
+        addNote(connection, 'Applies to the sidebar and the Home page. Remote folders open the same way.');
         const favorites = addCheckbox(connection, 'Show Favorites section', current.favorites !== false);
         const showRecent = addCheckbox(connection, 'Show Recent section', current.showRecent !== false,
             'The hosts you connected to last. Kept on this computer only.');
@@ -384,7 +389,7 @@
         connection.append(primaryButton('Save preferences', 'gear', () => savePreferences({
             homeOnStartup: homeOnStartup.checked ? 'emptyWindow' : 'never',
             defaultWindow: defaultWindow.value,
-            doubleClickToConnect: doubleClick.checked,
+            clickToConnect: clickToConnect.value,
             favorites: favorites.checked,
             showRecent: showRecent.checked,
             rememberFolders: rememberFolders.checked,

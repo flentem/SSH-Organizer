@@ -20,6 +20,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - **What's New:** after an update with new features, a page lists them once, each with a button to try it. Also **SSH Organizer: What's New** and **Settings › About**.
 
 ### Changed
+- **Connect to a host with** (Settings › General) replaces the double-click switch: double-click (the default), single click, or only Enter and the connect buttons. The sidebar and the Home page both follow it, and so do remote folders, which no longer open on a single click. A single click now only selects a Home page card. If you had turned double-click off, the new setting starts at "only Enter and the buttons".
 - **Synced hosts work right away:** connecting to a host that came from sync, opening a terminal to it, or running its saved commands or port forwards no longer fails with "Import Missing SSH Hosts first". SSH Organizer asks once to add the host to this computer's SSH configuration, then continues. Saving the **Edit** form of such a host adds it with the values you entered, instead of refusing with "Import the host locally before editing".
 
 ## [0.2.0] - 2026-12-05

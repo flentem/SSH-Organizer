@@ -288,8 +288,17 @@ test('double-click preference defaults to on and is stored when turned off', asy
         client.showSidebar();
         const { app } = client.views.sshOrganizer;
         assert.equal(app.store.readPreferences().doubleClickToConnect, true);
-        await app.store.writePreferences({ ...app.store.readPreferences(), doubleClickToConnect: false });
-        assert.equal(app.store.readPreferences().doubleClickToConnect, false);
+        assert.equal(app.store.readPreferences().clickToConnect, 'double');
+        await app.store.writePreferences({ ...app.store.readPreferences(), clickToConnect: 'single' });
+        assert.deepEqual([app.store.readPreferences().clickToConnect, app.store.readPreferences().doubleClickToConnect], ['single', false]);
+        // An older settings page only knows the double-click switch: off means Enter and the buttons only.
+        const { clickToConnect, ...older } = app.store.readPreferences();
+        await app.store.writePreferences({ ...older, doubleClickToConnect: false });
+        assert.equal(app.store.readPreferences().clickToConnect, 'never');
+        await app.store.globalState.update('uiPreferences', { icon: 'server', doubleClickToConnect: false });
+        assert.equal(app.store.readPreferences().clickToConnect, 'never', 'turning double-click off earlier carries over');
+        await app.store.writePreferences({ ...app.store.readPreferences(), clickToConnect: 'double' });
+        assert.equal(app.store.readPreferences().doubleClickToConnect, true);
         assert.equal(app.store.readPreferences().icon, 'server');
         await assert.rejects(app.store.writePreferences({ ...app.store.readPreferences(), doubleClickToConnect: 'no' }), /Invalid preferences/);
     } finally {

@@ -42,6 +42,8 @@ const DEFAULT_PREFERENCES = Object.freeze({
     contextMenu: 'native',
     sortHosts: 'name',
     doubleClickToConnect: true,
+    /** What connects to a host in the sidebar and on the Home page: a double-click, a single click, or neither. */
+    clickToConnect: 'double',
     favorites: true,
     showRecent: true,
     rememberFolders: true,
@@ -69,6 +71,7 @@ const PREFERENCE_CHOICES = Object.freeze({
     contextMenu: ['native', 'custom'],
     sortHosts: ['name', 'newest', 'oldest', 'custom'],
     homeOnStartup: ['emptyWindow', 'never'],
+    clickToConnect: ['double', 'single', 'never'],
 });
 const BOOLEAN_PREFERENCES = ['animations', 'doubleClickToConnect', 'favorites', 'showRecent', 'rememberFolders', 'inheritColors', 'expandGroups', 'showTooltips', 'showGuides', 'checkReachability', 'autoIcons', 'showDetails'];
 
@@ -102,6 +105,7 @@ function mergeEncodedHostKeys(hosts) {
 function validatePreferences(input) {
     // Preferences added in later versions may be missing from what an older page sends.
     const value = input && typeof input === 'object' ? { ...DEFAULT_PREFERENCES, ...input } : input;
+    if (value && typeof value === 'object' && input.clickToConnect === undefined && input.doubleClickToConnect === false) value.clickToConnect = 'never';
     const valid = value
         && Object.entries(PREFERENCE_CHOICES).every(([key, choices]) => choices.includes(value[key]))
         && BOOLEAN_PREFERENCES.every((key) => typeof value[key] === 'boolean');
@@ -111,6 +115,8 @@ function validatePreferences(input) {
     if (!valid || !validHidden) throw new Error('Invalid preferences');
     const result = {};
     for (const key of [...Object.keys(PREFERENCE_CHOICES), ...BOOLEAN_PREFERENCES]) result[key] = value[key];
+    // Kept for older versions, which only know the double-click switch.
+    result.doubleClickToConnect = result.clickToConnect === 'double';
     result.hiddenMenuItems = [...new Set(hidden)];
     return result;
 }
@@ -176,7 +182,10 @@ class OrganizerStore {
     }
 
     readPreferences() {
-        return { ...DEFAULT_PREFERENCES, ...this.globalState.get(STATE_KEYS.preferences, {}) };
+        const stored = this.globalState.get(STATE_KEYS.preferences, {}) || {};
+        // Before clickToConnect existed, turning off double-click meant: connect with Enter or the buttons only.
+        const migrated = !stored.clickToConnect && stored.doubleClickToConnect === false ? { clickToConnect: 'never' } : {};
+        return { ...DEFAULT_PREFERENCES, ...stored, ...migrated };
     }
 
     async writePreferences(value) {

@@ -106,7 +106,7 @@
             draw();
         },
         activate: (row) => {
-            if (row.type === 'host') connectWithDefaultWindow(row);
+            if (row.type === 'host' || row.type === 'folder') connectRow(row);
             else toggleRow(row);
         },
         toggle: toggleRow,
@@ -185,14 +185,17 @@
     }
 
     function toggleRow(row) {
-        if (row.children.length) {
-            if (state.expanded.has(row.key)) state.expanded.delete(row.key);
-            else state.expanded.add(row.key);
-            persistViewState();
-            draw();
-        } else if (row.type === 'folder') {
-            postAction('open', row);
-        }
+        if (!row.children.length) return;
+        if (state.expanded.has(row.key)) state.expanded.delete(row.key);
+        else state.expanded.add(row.key);
+        persistViewState();
+        draw();
+    }
+
+    /** Connect to a host, or open a remote folder, the way the settings say. */
+    function connectRow(row) {
+        if (row.type === 'host') connectWithDefaultWindow(row);
+        else if (row.type === 'folder') postAction('open', row);
     }
 
     /** The color of a tag defined in the settings, or undefined. */
@@ -275,9 +278,11 @@
         return details;
     }
 
-    /** True unless the user turned off double-click to connect in the settings. */
-    function doubleClickConnects() {
-        return state.settings.preferences?.doubleClickToConnect !== false;
+    /** What connects: 'double' (click), 'single' or 'never' (only Enter and the buttons). */
+    function connectClick() {
+        const preferences = state.settings.preferences || {};
+        if (['double', 'single', 'never'].includes(preferences.clickToConnect)) return preferences.clickToConnect;
+        return preferences.doubleClickToConnect === false ? 'never' : 'double';
     }
 
     function createRowElement(row, depth, path, inFavorites) {
@@ -353,10 +358,12 @@
             // Ctrl/Cmd/Shift+click only changes the selection.
             if (keyboard.handleModifiedClick(event, element)) return;
             keyboard.select(element);
-            toggleRow(row);
+            // A click on a host's chevron only expands its folders.
+            if (connectClick() === 'single' && !event.target.closest('.chev')) connectRow(row);
+            else toggleRow(row);
         };
-        element.ondblclick = () => {
-            if (row.type === 'host' && doubleClickConnects()) connectWithDefaultWindow(row);
+        element.ondblclick = (event) => {
+            if (connectClick() === 'double' && !event.target.closest('.chev')) connectRow(row);
         };
         element.oncontextmenu = (event) => {
             // Like a file explorer: right-clicking outside the selection selects that row.

@@ -789,17 +789,30 @@ test('sidebar Webview behaviour at 320px', { skip: skipReason }, async (t) => {
         settings = { ...settings, preferences: { contextMenu: 'custom' } };
     });
 
-    await t.test('double-click to connect can be turned off', async () => {
+    await t.test('connecting by double-click, single click or neither', async () => {
         const doubleClickHost = async () => {
             await clearMessages();
             await page.locator('.row.host', { hasText: 'mail.org' }).dblclick();
             return (await messages()).some((m) => m.type === 'action' && m.action === 'openCurrent');
         };
+        const singleClickHost = async () => {
+            await clearMessages();
+            await page.locator('.row.host', { hasText: 'mail.org' }).click();
+            return (await messages()).some((m) => m.type === 'action' && m.action === 'openCurrent');
+        };
         await sendRows([host('mail')]);
+        assert.equal(await singleClickHost(), false, 'by default a click only selects');
         assert.equal(await doubleClickHost(), true);
-        settings = { ...settings, preferences: { ...settings.preferences, doubleClickToConnect: false } };
+        settings = { ...settings, preferences: { ...settings.preferences, clickToConnect: 'single' } };
         await sendRows([host('mail')]);
+        assert.equal(await singleClickHost(), true);
+        settings = { ...settings, preferences: { ...settings.preferences, clickToConnect: 'never' } };
+        await sendRows([host('mail')]);
+        assert.equal(await singleClickHost(), false);
         assert.equal(await doubleClickHost(), false);
+        settings = { ...settings, preferences: { ...settings.preferences, clickToConnect: undefined, doubleClickToConnect: false } };
+        await sendRows([host('mail')]);
+        assert.equal(await doubleClickHost(), false, 'the older switch still works');
         // Enter still connects.
         await page.keyboard.press('Enter');
         assert.ok((await messages()).some((m) => m.type === 'action' && m.action === 'openCurrent'));
